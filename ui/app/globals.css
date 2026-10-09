@@ -57,6 +57,11 @@
   }
 }
 
+/* A small framed action, button or link. Disabled ones take no pointer, so hover never fires there. */
+@utility control {
+  @apply press border border-ink bg-paper px-3 py-1.5 font-mono text-xs font-bold tracking-[0.08em] uppercase shadow-hard hover:bg-ink hover:text-paper disabled:pointer-events-none disabled:opacity-50;
+}
+
 body {
   background-color: var(--canvas);
   background-image:

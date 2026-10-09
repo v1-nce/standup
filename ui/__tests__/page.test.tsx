@@ -50,6 +50,7 @@ test("the shell composes a rail toggle, a conversation, a composer and a stage",
 test("sending a message shows the reply and the deck it produced", async () => {
   render(<Page />);
   await screen.findByText("No deck yet");
+  expect(screen.queryByRole("link", { name: "Download .pptx" })).toBeNull();
 
   fireEvent.change(composer(), { target: { value: "standup tomorrow, the auth work" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -57,6 +58,22 @@ test("sending a message shows the reply and the deck it produced", async () => {
   expect(await screen.findByText("Three slides on the auth work.")).toBeDefined();
   expect(screen.getByText("standup tomorrow, the auth work")).toBeDefined();
   await waitFor(() => expect(screen.getAllByRole("button", { name: /^Slide \d/ })).toHaveLength(2));
+  expect(screen.getByRole("link", { name: "Download .pptx" }).getAttribute("href")).toBe(
+    "/projects/a-1/deck/file",
+  );
+});
+
+test("an unfinished deck offers no download that would fail", async () => {
+  const fetched = server();
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url.endsWith("/deck")
+      ? Promise.resolve(Response.json({ ...deck("Auth", "Index"), complete: false }))
+      : fetched(url, init),
+  );
+  render(<Page />);
+
+  await waitFor(() => expect(screen.getAllByRole("button", { name: /^Slide \d/ })).toHaveLength(2));
+  expect(screen.queryByRole("link", { name: "Download .pptx" })).toBeNull();
 });
 
 test("the composer is shut while a turn is in flight", async () => {

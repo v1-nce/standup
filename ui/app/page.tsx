@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { api } from "@/app/api/client";
 import { ChatPanel } from "@/app/components/ChatPanel";
 import { Composer } from "@/app/components/Composer";
 import { ConnectModel } from "@/app/components/ConnectModel";
@@ -30,6 +31,7 @@ export default function Home() {
   const { dark, toggle: toggleTheme } = useTheme();
   const model = useModel();
 
+  const downloadable = !pending && deck?.complete ? selectedId : null;
   const toggleRail = () => setRailOpen((open) => !open);
 
   // First run: no key yet. Show the one-box setup and nothing else until a key lands.
@@ -64,13 +66,19 @@ export default function Home() {
           )}
           {/* eslint-disable-next-line @next/next/no-img-element -- a static public asset in a static export; no image optimizer to use */}
           <img src="/standup.png" alt="Standup" className="h-14 w-14 object-contain" />
-          <IconButton
-            className="ml-auto"
-            label={dark ? "Switch to light mode" : "Switch to dark mode"}
-            onClick={toggleTheme}
-          >
-            {dark ? SunPath : MoonPath}
-          </IconButton>
+          <div className="ml-auto flex items-center gap-3">
+            {downloadable && (
+              <a className="control" download href={api.deckFileUrl(downloadable)}>
+                Download .pptx
+              </a>
+            )}
+            <IconButton
+              label={dark ? "Switch to light mode" : "Switch to dark mode"}
+              onClick={toggleTheme}
+            >
+              {dark ? SunPath : MoonPath}
+            </IconButton>
+          </div>
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 lg:flex-row">

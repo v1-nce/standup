@@ -5,9 +5,6 @@ import { ClosePath, IconButton, TrashPath } from "@/app/components/IconButton";
 import { ErrorBanner } from "@/app/components/ErrorBanner";
 import { useProjectContext } from "@/app/hooks/useContext";
 
-const CONTROL =
-  "press border border-ink bg-paper px-3 py-1.5 font-mono text-xs font-bold uppercase tracking-[0.08em] shadow-hard enabled:hover:bg-ink enabled:hover:text-paper disabled:pointer-events-none disabled:opacity-50";
-
 /** What a project may draw on. A folder is named by its path; a document is handed over whole,
  *  because a page is never told where a dropped file lives. */
 export function ContextModal({ onClose, projectId }: { onClose: () => void; projectId: string }) {
@@ -53,7 +50,7 @@ export function ContextModal({ onClose, projectId }: { onClose: () => void; proj
             value={path}
             onChange={(event) => setPath(event.target.value)}
           />
-          <button className={CONTROL} disabled={busy} type="submit">
+          <button className="control" disabled={busy} type="submit">
             Add
           </button>
         </form>
@@ -78,7 +75,7 @@ export function ContextModal({ onClose, projectId }: { onClose: () => void; proj
           <p className={`text-sm ${over ? "text-paper" : "text-ink-soft"}`}>
             {busy ? "Indexing…" : "Drop documents here"}
           </p>
-          <button className={CONTROL} disabled={busy} onClick={() => chooser.current?.click()}>
+          <button className="control" disabled={busy} onClick={() => chooser.current?.click()}>
             Add file
           </button>
           <input

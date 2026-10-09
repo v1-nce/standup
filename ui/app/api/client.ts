@@ -99,6 +99,8 @@ export const api = {
         throw failure;
       }),
 
+  deckFileUrl: (id: string): string => `${BASE}${project(id)}/deck/file`,
+
   getModel: (): Promise<ModelStatus> => request("/model").then((r) => r.json()),
 
   setModelKey: (apiKey: string): Promise<ModelStatus> =>
