@@ -48,7 +48,23 @@ test("a typed folder path is attached as a location, and the field clears", asyn
     const posted = seen.find((call) => call.path.endsWith("/context") && call.init?.method === "POST");
     expect(JSON.parse(String(posted?.init?.body))).toEqual({ locations: ["C:/Dev/forge"] });
   });
-  expect((field as HTMLInputElement).value).toBe("");
+  await waitFor(() => expect((field as HTMLInputElement).value).toBe(""));
+});
+
+test("a refused path stays in the field so a typo can be fixed", async () => {
+  vi.stubGlobal("fetch", (path: string, init?: RequestInit) =>
+    init?.method === "POST"
+      ? Promise.resolve(Response.json({ detail: "C:/Dev/frog is not a directory" }, { status: 400 }))
+      : Promise.resolve(Response.json(held)),
+  );
+  render(<ContextModal onClose={vi.fn()} projectId="p-1" />);
+  const field = await screen.findByLabelText("Folder path");
+
+  fireEvent.change(field, { target: { value: "C:/Dev/frog" } });
+  fireEvent.click(screen.getByText("Add"));
+
+  expect(await screen.findByText("C:/Dev/frog is not a directory")).toBeDefined();
+  expect((field as HTMLInputElement).value).toBe("C:/Dev/frog");
 });
 
 test("an empty path asks the backend for nothing", async () => {

@@ -29,6 +29,7 @@ export function useProjectContext(projectId: string) {
 
   useEffect(() => void list(), [list]);
 
+  /** Resolves false only when the request failed, so the caller can keep what was typed. */
   const added = (start: Promise<{ id: string }>) => {
     setError(null);
     setBusy(true);
@@ -36,8 +37,12 @@ export function useProjectContext(projectId: string) {
       .then((job) => list().then(() => api.awaitJob(job.id, leaving.current?.signal)))
       .then((done) => {
         if (done.state === "failed") setError(done.detail || "Indexing failed");
+        return true;
       })
-      .catch((failure: unknown) => setError(reason(failure)))
+      .catch((failure: unknown) => {
+        setError(reason(failure));
+        return false;
+      })
       .finally(() => {
         setBusy(false);
         return list();

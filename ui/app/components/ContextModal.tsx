@@ -42,8 +42,7 @@ export function ContextModal({ onClose, projectId }: { onClose: () => void; proj
           onSubmit={(event) => {
             event.preventDefault();
             if (!path.trim()) return;
-            void addFolder(path.trim());
-            setPath("");
+            void addFolder(path.trim()).then((ok) => ok && setPath(""));
           }}
         >
           <input
