@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from standup.core.models import Commit
-from standup.errors import Upstream
+from standup.errors import NotConfigured, Upstream
 
 MAX_COMMITS = 5000
 
@@ -44,27 +44,30 @@ def _numstat(line: str) -> tuple[int, int, str] | None:
     )
 
 
+def git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(root), *args],
+            capture_output=True,
+            check=False,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except FileNotFoundError as missing:
+        raise NotConfigured(f"{root.name} is a git repository, and reading it needs git installed") from missing
+
+
 def commits(root: Path, limit: int = MAX_COMMITS) -> tuple[list[Commit], bool]:
     """Newest first, and whether that is the whole history. One over the limit reveals a cut."""
     if not (root / ".git").exists():
         return [], True
+    # A repository made with `git init` and nothing committed yet has a whole history: none. Exit 1
+    # is exactly that; a broken repository exits 128 and fails below with git's own message.
+    if git(root, "rev-parse", "--quiet", "--verify", "HEAD").returncode == 1:
+        return [], True
 
-    result = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(root),
-            "log",
-            f"--max-count={limit + 1}",
-            "--numstat",
-            f"--format={_FORMAT}",
-        ],
-        capture_output=True,
-        check=False,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+    result = git(root, "log", f"--max-count={limit + 1}", "--numstat", f"--format={_FORMAT}")
     if result.returncode != 0:
         raise Upstream(f"git log failed: {result.stderr.strip()}")
 

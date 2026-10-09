@@ -218,6 +218,11 @@ def test_no_git_means_no_commits_not_a_failure(repo):
     assert commits(repo) == ([], True)
 
 
+def test_a_repository_with_nothing_committed_has_an_empty_whole_history(repo):
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True, capture_output=True)
+    assert commits(repo) == ([], True)
+
+
 def test_commits_read_the_real_history(repo):
     for command in (
         ["git", "init", "-q"],
