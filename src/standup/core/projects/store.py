@@ -15,6 +15,7 @@ from standup.core.models import Project, ProjectPaths, Resource, ResourceKind
 from standup.errors import InvalidInput, NotFound, StandupError
 
 _SLUG = re.compile(r"[^a-z0-9]+")
+_ID = re.compile(r"[a-z0-9-]+")
 
 
 def _slug(name: str) -> str:
@@ -46,6 +47,9 @@ class ProjectStore:
         self._digests: dict[str, str] = {}
 
     def paths(self, project_id: str) -> ProjectPaths:
+        # The id arrives from a URL; `..\` would otherwise reach outside the data dir on Windows.
+        if not _ID.fullmatch(project_id):
+            raise NotFound(f"No project {project_id}")
         root = self._root / project_id
         return ProjectPaths(
             root=root,
@@ -188,7 +192,7 @@ class ProjectStore:
         return sorted([p for p in found if p], key=lambda p: p.created_at, reverse=True)
 
     def get(self, project_id: str) -> Project:
-        project = self._read(self._root / project_id)
+        project = self._read(self.paths(project_id).root)
         if project is None:
             raise NotFound(f"No project {project_id}")
         return project

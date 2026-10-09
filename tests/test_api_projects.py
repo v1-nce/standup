@@ -41,6 +41,19 @@ def test_create_then_read(client):
     }
 
 
+def test_an_id_cannot_escape_the_data_dir(client, tmp_path):
+    outside = tmp_path / "victim"
+    outside.mkdir()
+    created = client.post("/projects", json={"name": "probe"}).json()
+    (outside / "project.json").write_text(
+        (tmp_path / "projects" / created["id"] / "project.json").read_text()
+    )
+
+    assert client.get("/projects/..%5Cvictim").status_code == 404
+    assert client.delete("/projects/..%5Cvictim").status_code == 404
+    assert outside.is_dir()
+
+
 def test_create_without_a_name_is_400(client):
     assert client.post("/projects", json={"name": "  "}).status_code == 400
 
