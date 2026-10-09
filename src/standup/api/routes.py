@@ -7,7 +7,14 @@ from standup.config import provider_from_key, save_model_api_key, settings
 from standup.core import llm
 from standup.core.llm import ModelClient
 from standup.core.models import Health, ModelCheck, ModelKey, ModelStatus
-from standup.errors import Busy, InvalidInput, NotConfigured, NotFound, Upstream
+from standup.errors import (
+    Busy,
+    InvalidInput,
+    NotConfigured,
+    NotFound,
+    StandupError,
+    Upstream,
+)
 
 router = APIRouter()
 
@@ -41,8 +48,32 @@ def model_status() -> ModelStatus:
     )
 
 
+async def _ping(client: ModelClient) -> str:
+    # No max_tokens: a thinking model spends a small cap before it answers and reads as a dead key.
+    return await client.text("Reply with the single word: ready")
+
+
+async def _verify(key: str) -> None:
+    """One tiny call with the pasted key before it is saved. The GUI has no screen to replace a key
+    once one is configured, so a mistyped key must be refused here, not discovered in every chat."""
+    previous = settings.model_api_key
+    # ponytail: the shared settings carry the candidate key for one call; this only runs at first-run
+    # setup, before anything else is using the model.
+    settings.model_api_key = key
+    try:
+        client = llm.from_settings()
+        try:
+            await _ping(client)
+        finally:
+            await client.aclose()
+    except StandupError as refused:
+        raise InvalidInput(f"That key did not work: {refused}") from refused
+    finally:
+        settings.model_api_key = previous
+
+
 @router.post("/model/key")
-def set_model_key(body: ModelKey) -> ModelStatus:
+async def set_model_key(body: ModelKey) -> ModelStatus:
     """Save a pasted key to the user's .env and apply it, so first-run setup never opens a file."""
     key = body.api_key.strip()
     if not key:
@@ -52,6 +83,7 @@ def set_model_key(body: ModelKey) -> ModelStatus:
             "Could not detect the provider from that key. Use an Anthropic (sk-ant-...), "
             "Gemini (AIza...), or OpenAI (sk-...) key."
         )
+    await _verify(key)
     save_model_api_key(key)
     get_client.cache_clear()
     return model_status()
@@ -59,5 +91,5 @@ def set_model_key(body: ModelKey) -> ModelStatus:
 
 @router.post("/model/check")
 async def model_check() -> ModelCheck:
-    reply = await get_client().text("Reply with the single word: ready", max_tokens=256)
+    reply = await _ping(get_client())
     return ModelCheck(ok=True, reply=reply.strip())

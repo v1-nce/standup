@@ -84,7 +84,51 @@ def test_check_maps_llm_failure_to_502(client, monkeypatch):
     assert client.post("/model/check").status_code == 502
 
 
-def test_set_model_key_persists_and_applies_it(client, monkeypatch, tmp_path):
+class Answers:
+    """A model that answers, or refuses the key it was built with."""
+
+    def __init__(self, refuse: bool = False) -> None:
+        self.refuse = refuse
+        self.key = settings.model_api_key
+
+    async def text(self, *args, **kwargs):
+        if self.refuse:
+            raise Upstream("401 invalid x-api-key")
+        return "ready"
+
+    async def aclose(self):
+        pass
+
+
+@pytest.fixture
+def answering(monkeypatch):
+    built: list[Answers] = []
+    monkeypatch.setattr(routes.llm, "from_settings", lambda: built.append(Answers()) or built[-1])
+    return built
+
+
+def test_a_key_that_does_not_work_is_refused_and_never_saved(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "model_api_key", "AIza-old")
+    env_path = tmp_path / ".env"
+    monkeypatch.setattr(config, "model_env_path", lambda: env_path)
+    monkeypatch.setattr(routes.llm, "from_settings", lambda: Answers(refuse=True))
+
+    response = client.post("/model/key", json={"api_key": "sk-ant-typo"})
+
+    assert response.status_code == 400
+    assert "invalid x-api-key" in response.json()["detail"]
+    assert not env_path.exists()
+    assert settings.model_api_key == "AIza-old"
+
+
+def test_set_model_key_tries_the_pasted_key_itself(client, monkeypatch, tmp_path, answering):
+    monkeypatch.setattr(settings, "model_api_key", "")
+    monkeypatch.setattr(config, "model_env_path", lambda: tmp_path / ".env")
+    client.post("/model/key", json={"api_key": "sk-ant-new"})
+    assert [made.key for made in answering] == ["sk-ant-new"]
+
+
+def test_set_model_key_persists_and_applies_it(client, monkeypatch, tmp_path, answering):
     monkeypatch.setattr(settings, "llm_provider", "")
     monkeypatch.setattr(settings, "model_api_key", "")
     monkeypatch.setattr(settings, "anthropic_api_key", "")
@@ -101,7 +145,9 @@ def test_set_model_key_persists_and_applies_it(client, monkeypatch, tmp_path):
     assert settings.model_api_key == "AIza-test-key"
 
 
-def test_set_model_key_replaces_the_old_line_and_keeps_everything_else(client, monkeypatch, tmp_path):
+def test_set_model_key_replaces_the_old_line_and_keeps_everything_else(
+    client, monkeypatch, tmp_path, answering
+):
     monkeypatch.setattr(settings, "model_api_key", "")
     env_path = tmp_path / ".env"
     env_path.write_text("MODEL_API_KEY=old\nDATA_DIR=/somewhere\n", encoding="utf-8")
