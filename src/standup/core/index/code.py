@@ -8,7 +8,9 @@ from pathlib import Path
 
 import tree_sitter_language_pack as tsl
 
+from standup.core.index.history import git
 from standup.core.models import FileFacts, Symbol
+from standup.errors import Upstream
 
 SKIP_DIRS = {
     "node_modules",
@@ -39,18 +41,33 @@ _SPECIFIER_SUFFIXES = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts", ".c
 _REQUIRE = re.compile(r"^\s*require\s+['\"]([^'\"]+)['\"]", re.MULTILINE)
 
 
+def _kept_by_git(root: Path) -> set[str] | None:
+    """Tracked files plus untracked ones `.gitignore` allows, relative to `root`. None outside a
+    repository, where every file counts — and only a repository's own root counts as one, as in
+    `history.commits`, so a folder under a home-directory dotfiles repo is not filtered by it. A
+    submodule is one gitlink entry, so its contents drop out the same way vendored code does."""
+    if not (root / ".git").exists():
+        return None
+    listed = git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+    if listed.returncode != 0:
+        raise Upstream(f"git ls-files failed: {listed.stderr.strip()}")
+    return set(listed.stdout.split("\0"))
+
+
 def walk(root: Path) -> Iterator[Path]:
-    """Every file worth indexing. Dotted and vendored names are pruned, not visited."""
+    """Every file worth indexing. Dotted, vendored and git-ignored names are pruned, not visited."""
     if root.is_file():
         yield root
         return
+    kept = _kept_by_git(root)
     for directory, subdirectories, filenames in os.walk(root):
         subdirectories[:] = [
             d for d in subdirectories if d not in SKIP_DIRS and not d.startswith(".")
         ]
         for name in filenames:
-            if not name.startswith("."):
-                yield Path(directory) / name
+            path = Path(directory) / name
+            if not name.startswith(".") and (kept is None or path.relative_to(root).as_posix() in kept):
+                yield path
 
 
 def relative(root: Path, path: Path) -> str:

@@ -42,6 +42,19 @@ def test_walk_prunes_vendored_and_dotted_names(repo):
     assert ".env" not in walked
 
 
+def test_walk_honours_gitignore_but_keeps_untracked_work(repo):
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True, capture_output=True)
+    (repo / ".gitignore").write_text("data/\ncredentials.json\n")
+    (repo / "data").mkdir()
+    (repo / "data" / "dump.py").write_text("rows = 1\n")
+    (repo / "credentials.json").write_text('{"token": "real"}\n')
+
+    walked = {p.name for p in walk(repo)}
+    assert "hub.py" in walked  # untracked, not ignored: work in progress still counts
+    assert "dump.py" not in walked
+    assert "credentials.json" not in walked
+
+
 def test_walk_prunes_test_and_example_directories(repo):
     (repo / "src" / "tests").mkdir(parents=True)
     (repo / "src" / "tests" / "test_hub.py").write_text("def test_x():\n    pass\n")
