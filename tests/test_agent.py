@@ -486,6 +486,32 @@ async def test_a_visual_review_round_can_fix_the_deck(store, project, index):
     assert pipeline.read(store, project.id).slides[0].title == "Router, fixed"
 
 
+async def test_a_review_fix_in_the_last_round_ends_the_turn_instead_of_crashing(store, project, index):
+    """One rejected write pushes the review into the last round; acting on it must still answer."""
+    scope = Scope(slide_budget=1)
+    chosen = pipeline.select(store, project.id, index, "peek", scope).selection.chosen[0]
+    (store.paths(project.id).deck / pipeline.SELECTION_FILE).unlink()
+
+    def write(*bullets: str) -> Turn:
+        slide = paint(Slide(candidate_id=chosen.candidate.id, title="Router", bullets=list(bullets)))
+        return Turn(reply="", changes_deck=True, commands=[Write(action="write", slides=[slide])])
+
+    client = StubClient(
+        Turn(reply="", changes_deck=True, commands=[Select(action="select", request="standup", scope=scope)]),
+        Turn(reply="", changes_deck=True, commands=[Keep(action="keep", ids=[chosen.candidate.id])]),
+        write("see ghost.py"),
+        write("a"),
+        Turn(
+            reply="",
+            changes_deck=True,
+            commands=[Update(action="update", slide_id=chosen.candidate.id, title="Router, fixed")],
+        ),
+    )
+
+    assert await talk(client, store, project.id, "standup tomorrow") == agent._DONE
+    assert pipeline.read(store, project.id).slides[0].title == "Router, fixed"
+
+
 async def test_working_notes_carry_to_the_next_round(store, project, index):
     scope = Scope(slide_budget=1)
     chosen = pipeline.select(store, project.id, index, "peek", scope).selection.chosen[0]

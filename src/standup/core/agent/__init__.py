@@ -491,7 +491,8 @@ async def converse(
         current = await deck()
         blocker = _deck_blocker(current) if changed else None
         complete = changed and blocker is None
-        final_operation = not complete and round_number == MAX_ROUNDS - 1
+        out_of_rounds = round_number == MAX_ROUNDS - 1
+        final_operation = not complete and out_of_rounds
         review = complete and review_pending
         last = complete or final_operation
         turn = await ask(last=last, may_command=final_operation or review, notes=notes, review=review)
@@ -524,7 +525,7 @@ async def converse(
         review_pending = False  # the review shot is consumed by any command attempt
 
         if len(turn.commands) != 1:
-            if final_operation:
+            if out_of_rounds:
                 return _blocked_reply(blocker or _NOTHING_RAN)
             stalled = True
             results.append(
@@ -562,7 +563,8 @@ async def converse(
             return _blocked_reply(blocker)
         if blocker:
             results.append(_blocker_note(blocker))
-        if final_operation:
+        # A review answered with a fix can land here too, not only a final operation.
+        if out_of_rounds:
             return _blocked_reply(blocker) if blocker else _DONE
 
     raise RuntimeError("agent round budget exhausted without a final response")
