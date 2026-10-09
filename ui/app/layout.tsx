@@ -17,6 +17,7 @@ const spaceMono = Space_Mono({
 export const metadata: Metadata = {
   title: "Standup",
   description: "Whatever you need to present, as a slide deck.",
+  icons: { icon: "/standup.png" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
