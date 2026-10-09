@@ -21,11 +21,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from benchmarks.metrics import quality_metrics
 from pydantic import BaseModel
+
+from benchmarks.metrics import quality_metrics
 from standup.core import index as index_module
-from standup.core import llm
-from standup.core import pipeline
+from standup.core import llm, pipeline
 from standup.core.gather import candidates, validated
 from standup.core.models import Scope
 from standup.core.projects import ProjectStore
