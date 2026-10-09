@@ -334,6 +334,11 @@ export interface components {
             design: components["schemas"]["DeckDesign"];
             /** Slides */
             slides?: components["schemas"]["Slide"][] | null;
+            /**
+             * Complete
+             * @default false
+             */
+            complete: boolean;
         };
         /**
          * DeckDesign

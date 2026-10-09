@@ -189,10 +189,27 @@ def _record_slides(store: ProjectStore, project_id: str, action: str, slides: li
         handle.write(json.dumps(record) + "\n")
 
 
+def _unrenderable(slides: list[Slide] | None, chosen: Selection) -> str | None:
+    """Why the .pptx cannot be built yet, or None. `render` refuses on it; every deck reports it, so
+    the GUI never offers a download that would fail."""
+    if not slides:
+        return "No slides have been written yet"
+    if chosen.chosen and all(slide.free for slide in slides):
+        return "A deck with selected evidence needs evidence slides, not only free slides"
+    if order_fault(slides, chosen):
+        return "The deck is not complete yet"
+    return None
+
+
+def _deck(*, selection: Selection, design: DeckDesign, slides: list[Slide] | None) -> Deck:
+    complete = _unrenderable(slides, selection) is None
+    return Deck(selection=selection, design=design, slides=slides, complete=complete)
+
+
 def read(store: ProjectStore, project_id: str) -> Deck:
     with _LOCKS[project_id]:
         written = _plan(store, project_id)
-        return Deck(
+        return _deck(
             selection=load(store, project_id),
             design=written.design if written else DeckDesign(),
             slides=written.slides if written else None,
@@ -250,7 +267,7 @@ def select(
             _put(store, project_id, PLAN_FILE, SlidePlan(design=design, slides=kept))
         else:
             (_room(store, project_id) / PLAN_FILE).unlink(missing_ok=True)
-    return Deck(selection=chosen, design=design, slides=kept or None)
+    return _deck(selection=chosen, design=design, slides=kept or None)
 
 
 def edit(store: ProjectStore, project_id: str, keep: list[str]) -> Deck:
@@ -286,7 +303,7 @@ def edit(store: ProjectStore, project_id: str, keep: list[str]) -> Deck:
             entry.candidate.id for entry in current.chosen if entry.candidate.id not in set(keep)
         ]
         remember(store, project_id, current.request, kept_ids, cut_ids)
-    return Deck(
+    return _deck(
         selection=chosen,
         design=followed.design if followed else DeckDesign(),
         slides=followed.slides if followed else None,
@@ -358,7 +375,7 @@ def write(
 
         _put(store, project_id, PLAN_FILE, merged)
         _record_slides(store, project_id, "write", slides)
-    return Deck(selection=chosen, design=merged.design, slides=merged.slides)
+    return _deck(selection=chosen, design=merged.design, slides=merged.slides)
 
 
 def update(
@@ -400,7 +417,7 @@ def update(
         plan = SlidePlan(design=written.design, slides=slides)
         _put(store, project_id, PLAN_FILE, plan)
         _record_slides(store, project_id, "update", [revised])
-    return Deck(selection=chosen, design=plan.design, slides=plan.slides)
+    return _deck(selection=chosen, design=plan.design, slides=plan.slides)
 
 
 def style(store: ProjectStore, project_id: str, design: DeckDesign) -> Deck:
@@ -410,19 +427,17 @@ def style(store: ProjectStore, project_id: str, design: DeckDesign) -> Deck:
         written = _plan(store, project_id)
         plan = SlidePlan(design=design, slides=written.slides if written else [])
         _put(store, project_id, PLAN_FILE, plan)
-    return Deck(selection=chosen, design=design, slides=plan.slides or None)
+    return _deck(selection=chosen, design=design, slides=plan.slides or None)
 
 
 def render(store: ProjectStore, project_id: str) -> Path:
     with _LOCKS[project_id]:
         written = _plan(store, project_id)
-        if not written or not written.slides:
+        if not written:
             raise InvalidInput("No slides have been written yet")
-        chosen = load(store, project_id)
-        if chosen.chosen and not any(not slide.free for slide in written.slides):
-            raise InvalidInput("A deck with selected evidence needs evidence slides, not only free slides")
-        if order_fault(written.slides, chosen):
-            raise InvalidInput("The deck is not complete yet")
+        fault = _unrenderable(written.slides, load(store, project_id))
+        if fault:
+            raise InvalidInput(fault)
         images = _images(store, project_id, written.slides)
         return render_deck(written, _room(store, project_id) / DECK_FILE, images)
 

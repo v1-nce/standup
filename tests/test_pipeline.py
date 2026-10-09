@@ -291,10 +291,13 @@ def test_a_partial_slide_still_must_be_grounded(store, project, index):
 
 def test_rendering_a_partial_plan_is_refused(store, project, index):
     deck = pipeline.select(store, project.id, index, "standup", Scope(slide_budget=2))
-    pipeline.write(store, project.id, index, slides_for(deck)[:1])
+    partial = pipeline.write(store, project.id, index, slides_for(deck)[:1])
 
     with pytest.raises(InvalidInput, match="not complete"):
         pipeline.render(store, project.id)
+    # The GUI offers the download only when rendering would succeed.
+    assert not partial.complete
+    assert not pipeline.read(store, project.id).complete
 
 
 def test_writing_a_slide_for_something_not_chosen_is_refused(store, project, index):
@@ -346,6 +349,7 @@ def test_keep_can_interleave_a_free_slide_among_evidence_slides(store, project, 
     order = ["title", *[e.candidate.id for e in deck.selection.chosen]]
     reordered = pipeline.edit(store, project.id, order)
     assert [s.candidate_id for s in reordered.slides] == order
+    assert reordered.complete and pipeline.read(store, project.id).complete
     assert pipeline.render(store, project.id).is_file()
 
 

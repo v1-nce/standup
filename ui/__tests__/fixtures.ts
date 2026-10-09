@@ -38,4 +38,5 @@ export const deck = (...titles: string[]): Deck => ({
     speaker_notes: "",
     elements: [],
   })),
+  complete: true,
 });

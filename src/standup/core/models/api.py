@@ -28,6 +28,8 @@ class Deck(BaseModel):
     selection: Selection
     design: DeckDesign = DeckDesign()
     slides: list[Slide] | None = None
+    # Whether the .pptx can be downloaded: every chosen candidate has its slide, in order.
+    complete: bool = False
 
 
 class SelectionEdit(BaseModel):
