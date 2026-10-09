@@ -82,7 +82,7 @@ export default function Home() {
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 lg:flex-row">
-          <section className="flex min-h-0 flex-col gap-4 lg:w-96 lg:shrink-0">
+          <section className="flex min-h-0 flex-1 flex-col gap-4 lg:w-96 lg:flex-none">
             <ChatPanel
               loading={loading}
               messages={messages}
