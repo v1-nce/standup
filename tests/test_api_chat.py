@@ -58,7 +58,7 @@ class Conversation:
 def wired(store, monkeypatch):
     monkeypatch.setattr(projects_api, "get_store", lambda: store)
     monkeypatch.setattr(routes, "get_client", Conversation)
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1")
 
 
 async def test_one_message_produces_a_deck_and_a_reply(wired, project):
@@ -166,7 +166,7 @@ async def test_a_failed_turn_still_closes_the_log_instead_of_orphaning_the_messa
     monkeypatch.setattr(projects_api, "get_store", lambda: store)
     monkeypatch.setattr(routes, "get_client", Flaky)
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         accepted = await client.post(f"/projects/{project.id}/chat", json={"content": "standup"})
         job = await settled(client, accepted.json()["id"])
         assert job["state"] == "failed"
@@ -190,7 +190,7 @@ async def test_a_genuinely_unexpected_failure_still_closes_the_log(store, monkey
     monkeypatch.setattr(projects_api, "get_store", lambda: store)
     monkeypatch.setattr(routes, "get_client", Broken)
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         accepted = await client.post(f"/projects/{project.id}/chat", json={"content": "standup"})
         job = await settled(client, accepted.json()["id"])
         assert job["state"] == "failed"

@@ -21,7 +21,7 @@ from tests.conftest import settled as await_settled
 def client(store, monkeypatch):
     monkeypatch.setattr(projects_api, "get_store", lambda: store)
     # Entered, so every request shares one event loop and a job outlives the call that began it.
-    with TestClient(app) as entered:
+    with TestClient(app, base_url="http://127.0.0.1") as entered:
         yield entered
 
 
@@ -253,7 +253,7 @@ async def test_removing_context_is_refused_while_a_turn_is_running(store, monkey
     monkeypatch.setattr(routes, "get_client", lambda: stuck)
     resource_id = project.resources[0].id
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as async_client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as async_client:
         turn = await async_client.post(f"/projects/{project.id}/chat", json={"content": "go"})
         assert turn.status_code == 202
 
@@ -272,7 +272,7 @@ async def test_removing_context_is_refused_while_indexing_is_in_progress(store, 
 
     async with (
         jobs.indexing_lock(project.id),
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as async_client,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as async_client,
     ):
         refused = await async_client.delete(f"/projects/{project.id}/context/{resource_id}")
         assert refused.status_code == 409
@@ -290,7 +290,7 @@ async def test_removing_context_is_refused_immediately_after_attach_is_accepted(
     note = tmp_path / "notes.md"
     note.write_text("# Notes")
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as async_client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as async_client:
         accepted = await async_client.post(
             f"/projects/{project.id}/context", json={"locations": [str(note)]}
         )

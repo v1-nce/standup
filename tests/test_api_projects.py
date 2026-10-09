@@ -21,7 +21,7 @@ from tests.conftest import Stuck, settled
 def client(tmp_path, monkeypatch):
     store = ProjectStore(tmp_path / "projects")
     monkeypatch.setattr(projects_api, "get_store", lambda: store)
-    return TestClient(app)
+    return TestClient(app, base_url="http://127.0.0.1")
 
 
 def test_empty_to_begin_with(client):
@@ -52,6 +52,10 @@ def test_an_id_cannot_escape_the_data_dir(client, tmp_path):
     assert client.get("/projects/..%5Cvictim").status_code == 404
     assert client.delete("/projects/..%5Cvictim").status_code == 404
     assert outside.is_dir()
+
+
+def test_a_foreign_host_is_refused():
+    assert TestClient(app, base_url="http://evil.example").get("/health").status_code == 400
 
 
 def test_create_without_a_name_is_400(client):
@@ -132,7 +136,7 @@ async def test_delete_is_refused_while_a_turn_is_running(tmp_path, monkeypatch):
     stuck = Stuck()
     monkeypatch.setattr(routes, "get_client", lambda: stuck)
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         turn = await client.post(f"/projects/{project.id}/chat", json={"content": "go"})
         assert turn.status_code == 202
 
@@ -160,7 +164,7 @@ async def test_delete_is_refused_while_a_turn_is_starting(tmp_path, monkeypatch)
 
     monkeypatch.setattr(projects_api, "_chat", delayed_chat)
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         sending = asyncio.create_task(
             client.post(f"/projects/{project.id}/chat", json={"content": "go"})
         )

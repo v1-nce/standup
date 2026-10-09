@@ -11,7 +11,7 @@ from standup.errors import Upstream
 @pytest.fixture
 def client():
     routes.get_client.cache_clear()
-    return TestClient(app)
+    return TestClient(app, base_url="http://127.0.0.1")
 
 
 def test_health(client):

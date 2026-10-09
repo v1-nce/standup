@@ -2,6 +2,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from standup.api.context import router as context_router
@@ -16,6 +17,9 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 
 app = FastAPI(title="Standup", version="0.2.1")
 
+# A page on any other domain can rebind its DNS to 127.0.0.1; refusing foreign Host headers keeps
+# it from reading the user's projects back through this unauthenticated server.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],

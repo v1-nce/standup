@@ -17,7 +17,7 @@ async def test_editing_the_selection_is_refused_while_a_turn_is_running(store, m
     stuck = Stuck()
     monkeypatch.setattr(routes, "get_client", lambda: stuck)
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         turn = await client.post(f"/projects/{project.id}/chat", json={"content": "go"})
         assert turn.status_code == 202
 
@@ -39,7 +39,7 @@ async def test_downloading_the_deck_returns_real_openable_pptx_bytes(store, monk
         [Slide(candidate_id=deck.selection.chosen[0].candidate.id, title="Router", bullets=["a"])],
     )
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         response = await client.get(f"/projects/{project.id}/deck/file")
 
     assert response.status_code == 200
@@ -57,7 +57,7 @@ async def test_editing_the_selection_is_refused_while_indexing_is_in_progress(st
 
     async with (
         jobs.indexing_lock(project.id),
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client,
     ):
         refused = await client.put(f"/projects/{project.id}/deck/selection", json={"keep": []})
         assert refused.status_code == 409
