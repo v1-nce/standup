@@ -11,6 +11,8 @@
   <img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
+Hello! 👋 Say hello to Standup - it turns your work into slides.
+
 ## Quick start
 
 ```sh
