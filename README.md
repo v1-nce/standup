@@ -12,6 +12,7 @@
 </p>
 
 Hello! 👋 Welcome to Standup.
+Goodbye! 👋 Thanks for stopping by.
 
 ## Quick start
 
