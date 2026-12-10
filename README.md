@@ -13,6 +13,8 @@
 
 Hello! 👋 Say hello to Standup - it turns your work into slides.
 
+Goodbye! 👋 Thanks for stopping by - see you next time with Standup.
+
 ## Quick start
 
 ```sh
