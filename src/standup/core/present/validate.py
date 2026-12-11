@@ -60,8 +60,9 @@ def _face(slide: Slide) -> str:
 
 
 def _broke(slide: Slide, subject: str, count: int, limit: int, unit: str) -> str:
-    """One fault, shaped like the others here: the slide, then what it said too much of."""
-    return f"{slide.candidate_id}: the {subject} has {count} {unit}, at most {limit}"
+    """One fault, shaped like the others here: the slide, then what it said too much of. The subject
+    carries its own article - "a bullet", not "the bullet" - because that is how it reads."""
+    return f"{slide.candidate_id}: {subject} has {count} {unit}, at most {limit}"
 
 
 def _legibility_faults(slide: Slide) -> list[str]:
@@ -70,14 +71,14 @@ def _legibility_faults(slide: Slide) -> list[str]:
     faults = []
 
     if (title := _words(slide.title)) > MAX_TITLE_WORDS:
-        faults.append(_broke(slide, "title", title, MAX_TITLE_WORDS, "words"))
+        faults.append(_broke(slide, "the title", title, MAX_TITLE_WORDS, "words"))
     if (bullets := len(slide.bullets)) > MAX_BULLETS:
-        faults.append(_broke(slide, "slide", bullets, MAX_BULLETS, "bullets"))
+        faults.append(_broke(slide, "the slide", bullets, MAX_BULLETS, "bullets"))
     for bullet in [*slide.bullets, *slide.secondary_bullets]:
         if (length := _words(bullet)) > MAX_BULLET_WORDS:
-            faults.append(_broke(slide, "bullet", length, MAX_BULLET_WORDS, "words"))
+            faults.append(_broke(slide, "a bullet", length, MAX_BULLET_WORDS, "words"))
     if (face := _words(_face(slide))) > MAX_FACE_WORDS:
-        faults.append(_broke(slide, "slide face", face, MAX_FACE_WORDS, "words"))
+        faults.append(_broke(slide, "the slide face", face, MAX_FACE_WORDS, "words"))
 
     return faults
 
