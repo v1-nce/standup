@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pydantic import BaseModel
 
 from standup.core import pipeline
-from standup.core.agent.commands import Command, Style, Update, Write, apply, echo
+from standup.core.agent.commands import Command, Write, apply, echo
 from standup.core.llm import ModelClient
 from standup.core.models import (
     ChatMessage,
@@ -16,12 +16,10 @@ from standup.core.models import (
     Memory,
     Scope,
     Slide,
-    SlidePlan,
 )
 from standup.core.present import evidence, order_fault
-from standup.core.present.preview import contact_sheet
 from standup.core.projects import ChatLog, ProjectStore
-from standup.errors import NotFound, StandupError
+from standup.errors import NotFound
 
 # A director build is select (scope + shortlist) -> keep (cut) -> write -> answer, four calls on the
 # happy path. One round above that is the recovery budget: a rejected command (a batched keep+write,
@@ -284,28 +282,6 @@ def _write_blocker(current: Deck | None, command: Command) -> str | None:
     return None
 
 
-async def _visual_review(client: ModelClient, deck: Deck | None) -> str:
-    """Render the deck and ask the model to critique its own work — the eyes-and-ears step. Skipped
-    for clients that cannot see images, and on any render or vision failure: a review is a bonus,
-    never a reason to fail the turn."""
-    describe = getattr(client, "describe_image", None)
-    if describe is None or not deck or not deck.slides:
-        return ""
-    plan = SlidePlan(design=deck.design, slides=deck.slides)
-    try:
-        png = await asyncio.to_thread(contact_sheet, plan)
-        return await describe(
-            png,
-            "image/png",
-            prompt=(
-                "This is the current slide deck. In 2-3 sentences, critique its visual quality: "
-                "hierarchy, readability, density, and anything that looks unfinished or off."
-            ),
-        )
-    except StandupError:
-        return ""
-
-
 def _indexed_excerpts(index: Index | None, history: list[ChatMessage]) -> str:
     if not index:
         return ""
@@ -381,7 +357,6 @@ def _prompt(
     last: bool,
     may_command: bool = False,
     notes: str = "",
-    review: bool = False,
 ) -> str:
     """Stable first, volatile last, so a cached prefix stays a prefix when caching lands."""
     try:
@@ -421,12 +396,7 @@ def _prompt(
     if results:
         blocks.append("RESULTS THIS TURN\n" + "\n".join(results))
     if last:
-        if review:
-            blocks.append(
-                "VISUAL REVIEW ROUND\nA visual review just ran. If it flagged anything worth "
-                "fixing, run one update, write, or style command now; otherwise answer."
-            )
-        elif may_command:
+        if may_command:
             blocks.append(
                 "FINAL OPERATIONAL ROUND\nThe deck is incomplete. Exactly one command can still run. "
                 "Run it now if it can finish the deck; otherwise answer honestly."
@@ -468,12 +438,10 @@ async def converse(
     changed = False
     change_expected = False
     stalled = False
-    reviewed = False
-    review_pending = False
 
-    async def ask(*, last: bool, may_command: bool, notes: str, review: bool = False) -> Turn:
+    async def ask(*, last: bool, may_command: bool, notes: str) -> Turn:
         prompt = await asyncio.to_thread(
-            _prompt, store, project_id, index, history, results, when, last=last, may_command=may_command, notes=notes, review=review
+            _prompt, store, project_id, index, history, results, when, last=last, may_command=may_command, notes=notes
         )
         return await client.structured(prompt, Turn, system=SYSTEM)
 
@@ -493,17 +461,12 @@ async def converse(
         complete = changed and blocker is None
         out_of_rounds = round_number == MAX_ROUNDS - 1
         final_operation = not complete and out_of_rounds
-        review = complete and review_pending
         last = complete or final_operation
-        turn = await ask(last=last, may_command=final_operation or review, notes=notes, review=review)
+        turn = await ask(last=last, may_command=final_operation, notes=notes)
         notes = turn.notes
         change_expected = change_expected or turn.changes_deck or bool(turn.commands)
 
-        if review and not turn.commands:
-            # The deck is complete; the model chose to answer rather than act on the critique.
-            return turn.reply or _DONE
-
-        if last and not final_operation and not review:
+        if last and not final_operation:
             if complete:
                 return turn.reply or _DONE
             if change_expected:
@@ -521,8 +484,6 @@ async def converse(
             stalled = True
             results.append(_blocker_note(blocker or _NOTHING_RAN))
             continue
-
-        review_pending = False  # the review shot is consumed by any command attempt
 
         if len(turn.commands) != 1:
             if out_of_rounds:
@@ -546,24 +507,10 @@ async def converse(
 
         current = await deck()
         blocker = _deck_blocker(current) if changed else None
-        # Only content changes are worth rendering and looking at. A reorder or re-selection
-        # (`keep`/`select`) changes no pixels, so paying for an image review after one is waste.
-        if (
-            changed
-            and blocker is None
-            and not reviewed
-            and isinstance(command, (Write, Update, Style))
-        ):
-            critique = await _visual_review(client, current)
-            if critique:
-                results.append("VISUAL REVIEW\n" + critique)
-                review_pending = True
-            reviewed = True
         if blocker == _NO_MATCHES:
             return _blocked_reply(blocker)
         if blocker:
             results.append(_blocker_note(blocker))
-        # A review answered with a fix can land here too, not only a final operation.
         if out_of_rounds:
             return _blocked_reply(blocker) if blocker else _DONE
 
