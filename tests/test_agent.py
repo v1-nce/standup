@@ -20,7 +20,7 @@ from standup.core.models import (
     VisualElement,
 )
 from standup.core.projects import ChatLog
-from standup.errors import NotFound, Upstream
+from standup.errors import NotFound
 
 TODAY = datetime(2026, 8, 3, tzinfo=UTC)
 
@@ -392,7 +392,9 @@ async def test_a_successful_build_uses_four_calls(store, project, index):
     assert pipeline.render(store, project.id).is_file()
 
 
-async def test_a_complete_deck_is_reviewed_visually(store, project, index):
+async def test_a_complete_deck_is_not_rendered_for_a_second_look(store, project, index):
+    """Writing the deck ends the turn. Rendering it to a PNG and paying for a critique of that image
+    costs one more model call per deck, and the writer already had every word in hand."""
     scope = Scope(slide_budget=1)
     chosen = pipeline.select(store, project.id, index, "peek", scope).selection.chosen[0]
     (store.paths(project.id).deck / pipeline.SELECTION_FILE).unlink()
@@ -412,104 +414,11 @@ async def test_a_complete_deck_is_reviewed_visually(store, project, index):
         ),
         Turn(reply="Done."),
     )
-
-    await talk(client, store, project.id, "standup tomorrow")
-    assert client.described == ["image/png"]
-    assert "VISUAL REVIEW" in client.prompts[-1]
-
-
-async def test_a_failing_visual_review_does_not_fail_the_turn(store, project, index, monkeypatch):
-    """A text-only model (or any vision failure) must not sink a deck it already wrote: the
-    review is a bonus, so its failure is skipped, not raised."""
-    scope = Scope(slide_budget=1)
-    chosen = pipeline.select(store, project.id, index, "peek", scope).selection.chosen[0]
-    (store.paths(project.id).deck / pipeline.SELECTION_FILE).unlink()
-
-    client = StubClient(
-        Turn(reply="", changes_deck=True, commands=[Select(action="select", request="standup", scope=scope)]),
-        Turn(reply="", changes_deck=True, commands=[Keep(action="keep", ids=[chosen.candidate.id])]),
-        Turn(
-            reply="",
-            changes_deck=True,
-            commands=[
-                Write(
-                    action="write",
-                    slides=[paint(Slide(candidate_id=chosen.candidate.id, title="Router", bullets=["a"]))],
-                )
-            ],
-        ),
-        Turn(reply="Done."),
-    )
-
-    async def cannot_see(data, media_type, *, prompt, max_tokens=None):
-        raise Upstream("this model cannot see images")
-
-    monkeypatch.setattr(client, "describe_image", cannot_see)
 
     assert await talk(client, store, project.id, "standup tomorrow") == "Done."
+    assert client.described == []
+    assert "VISUAL REVIEW" not in "\n".join(client.prompts)
     assert pipeline.read(store, project.id).slides[0].title == "Router"
-
-
-async def test_a_visual_review_round_can_fix_the_deck(store, project, index):
-    scope = Scope(slide_budget=1)
-    chosen = pipeline.select(store, project.id, index, "peek", scope).selection.chosen[0]
-    (store.paths(project.id).deck / pipeline.SELECTION_FILE).unlink()
-
-    client = StubClient(
-        Turn(
-            reply="",
-            changes_deck=True,
-            commands=[Select(action="select", request="standup", scope=scope)],
-        ),
-        Turn(reply="", changes_deck=True, commands=[Keep(action="keep", ids=[chosen.candidate.id])]),
-        Turn(
-            reply="",
-            changes_deck=True,
-            commands=[
-                Write(
-                    action="write",
-                    slides=[paint(Slide(candidate_id=chosen.candidate.id, title="Router", bullets=["a"]))],
-                )
-            ],
-        ),
-        Turn(
-            reply="",
-            changes_deck=True,
-            commands=[Update(action="update", slide_id=chosen.candidate.id, title="Router, fixed")],
-        ),
-        Turn(reply="Done, fixed."),
-    )
-
-    assert await talk(client, store, project.id, "standup tomorrow") == "Done, fixed."
-    assert client.described == ["image/png"]
-    assert "VISUAL REVIEW ROUND" in client.prompts[-2]
-    assert pipeline.read(store, project.id).slides[0].title == "Router, fixed"
-
-
-async def test_a_review_fix_in_the_last_round_ends_the_turn_instead_of_crashing(store, project, index):
-    """One rejected write pushes the review into the last round; acting on it must still answer."""
-    scope = Scope(slide_budget=1)
-    chosen = pipeline.select(store, project.id, index, "peek", scope).selection.chosen[0]
-    (store.paths(project.id).deck / pipeline.SELECTION_FILE).unlink()
-
-    def write(*bullets: str) -> Turn:
-        slide = paint(Slide(candidate_id=chosen.candidate.id, title="Router", bullets=list(bullets)))
-        return Turn(reply="", changes_deck=True, commands=[Write(action="write", slides=[slide])])
-
-    client = StubClient(
-        Turn(reply="", changes_deck=True, commands=[Select(action="select", request="standup", scope=scope)]),
-        Turn(reply="", changes_deck=True, commands=[Keep(action="keep", ids=[chosen.candidate.id])]),
-        write("see ghost.py"),
-        write("a"),
-        Turn(
-            reply="",
-            changes_deck=True,
-            commands=[Update(action="update", slide_id=chosen.candidate.id, title="Router, fixed")],
-        ),
-    )
-
-    assert await talk(client, store, project.id, "standup tomorrow") == agent._DONE
-    assert pipeline.read(store, project.id).slides[0].title == "Router, fixed"
 
 
 async def test_working_notes_carry_to_the_next_round(store, project, index):
