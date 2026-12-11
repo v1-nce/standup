@@ -305,6 +305,107 @@ def test_an_image_pointing_at_a_non_image_file_is_refused(selection, index):
     assert any("no attached image" in p for p in slide_problems([free], index))
 
 
+def _sentence(words: int) -> str:
+    """`words` plain words, so a test can sit exactly on a limit or one word past it."""
+    return " ".join(f"word{index}" for index in range(1, words + 1))
+
+
+def test_a_title_of_twelve_words_is_accepted_and_thirteen_is_refused(index):
+    assert slide_problems([Slide(candidate_id="src/auth.py", title=_sentence(12))], index) == []
+
+    long = Slide(candidate_id="src/auth.py", title=_sentence(13))
+    faults = slide_problems([long], index)
+    assert any("the title is 13 words, at most 12" in fault for fault in faults)
+
+
+def test_a_slide_holds_at_most_five_bullets(index):
+    """The sixth bullet is its own fault, whatever it says."""
+    five = Slide(candidate_id="src/auth.py", title="Auth", bullets=[_sentence(4)] * 5)
+    assert slide_problems([five], index) == []
+
+    six = Slide(candidate_id="src/auth.py", title="Auth", bullets=[_sentence(4)] * 6)
+    faults = slide_problems([six], index)
+    assert any("there are 6 bullets, at most 5" in fault for fault in faults)
+
+
+def test_a_bullet_of_fifteen_words_is_accepted_and_sixteen_is_refused(index):
+    """The fault names the bullet that broke, so the writer knows which one to cut."""
+    exact = Slide(candidate_id="src/auth.py", title="Auth", bullets=[_sentence(15)])
+    assert slide_problems([exact], index) == []
+
+    drafted = Slide(
+        candidate_id="src/auth.py", title="Auth", bullets=[_sentence(15), _sentence(16)]
+    )
+    faults = slide_problems([drafted], index)
+    assert any("bullet 2 is 16 words, at most 15" in fault for fault in faults)
+
+
+@pytest.mark.parametrize(("face_words", "fault"), [(60, None), (61, "the slide face is 61 words")])
+def test_the_face_holds_at_most_sixty_words_and_the_speaker_notes_are_not_on_it(
+    index, face_words, fault
+):
+    """Title, subtitle, bullets, secondary title and secondary bullets add up to the face. The
+    notes are not read on the slide, however long they run."""
+    slide = Slide(
+        candidate_id="src/auth.py",
+        title="Auth",                                        # 1 word
+        subtitle=_sentence(20),                              # 20
+        bullets=[_sentence(15), _sentence(face_words - 46)],  # 15 + the remainder
+        secondary_title=_sentence(5),                        # 5
+        secondary_bullets=[_sentence(5)],                    # 5
+        speaker_notes=_sentence(400),
+    )
+    faults = slide_problems([slide], index)
+    if fault is None:
+        assert faults == []
+    else:
+        assert any(fault in problem for problem in faults)
+
+
+def test_every_break_is_its_own_fault(index):
+    """A slide may break more than one rule; each is reported rather than the first alone."""
+    slide = Slide(candidate_id="src/auth.py", title=_sentence(13), bullets=[_sentence(4)] * 6)
+    faults = slide_problems([slide], index)
+    assert any("the title is 13 words" in fault for fault in faults)
+    assert any("there are 6 bullets" in fault for fault in faults)
+
+
+def test_a_free_slide_is_held_to_the_slide_rules(index):
+    """`free` excuses the evidence, not the shape - these words were written by someone either."""
+    free = Slide(candidate_id="title", free=True, title=_sentence(13))
+    assert any("the title is 13 words" in fault for fault in slide_problems([free], index))
+
+
+def test_a_lone_dash_is_not_a_word(index):
+    """A bullet ending in `—` still holds fifteen words. Counting whitespace tokens would call the
+    dash a sixteenth and refuse a slide that fits."""
+    slide = Slide(candidate_id="src/auth.py", title="Auth", bullets=[f"{_sentence(15)} —"])
+    assert slide_problems([slide], index) == []
+
+
+def test_the_canvas_is_not_counted_as_the_face(index):
+    """`elements` are composed rather than written as an outline, so a heavy canvas does not push
+    the slide over the word rule."""
+    slide = Slide(
+        candidate_id="src/auth.py",
+        title="Auth",
+        bullets=[_sentence(15)] * 3,
+        elements=[
+            VisualElement(
+                id="note", kind="text", x=5, y=5, width=80, height=20, text=_sentence(40)
+            )
+        ],
+    )
+    assert slide_problems([slide], index) == []
+
+
+def test_a_slide_that_says_too_much_is_a_problem_with_the_plan(selection, index):
+    """`problems()` is what a write is held against, so the rules reach the deck the same way."""
+    drafted = good_plan()
+    drafted.slides[0].bullets = [_sentence(16)]
+    assert any("bullet 1 is 16 words" in fault for fault in problems(drafted, selection, index))
+
+
 def _canvas_text(slide) -> str:
     return "\n".join(shape.text for shape in slide.shapes if shape.has_text_frame)
 

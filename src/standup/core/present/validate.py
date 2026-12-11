@@ -1,4 +1,5 @@
-"""The trust boundary: a plan that drifts from the selection, or names what does not exist, is refused."""
+"""The trust boundary: a plan that drifts from the selection, names what does not exist, or says
+more than a slide may hold, is refused."""
 
 import re
 from pathlib import PurePosixPath
@@ -33,6 +34,63 @@ def _known_image(image: str, paths: set[str]) -> bool:
     return image in paths and PurePosixPath(image).suffix.lower() in IMAGE_MEDIA_TYPES
 
 
+# How much a slide may say. A whitespace-separated token counts as a word when it holds a letter or
+# a digit, so `e.g.` and `src/auth.py` are one word each and a lone dash is not a word at all. The
+# caps are a property of the slide rather than of the evidence behind it, which is why they are
+# checked before grounding and for free slides too.
+MAX_TITLE_WORDS = 12
+MAX_BULLETS = 5
+MAX_BULLET_WORDS = 15
+MAX_SLIDE_WORDS = 60
+
+
+def _words(text: str) -> int:
+    return sum(1 for token in text.split() if any(character.isalnum() for character in token))
+
+
+def _face(slide: Slide) -> list[str]:
+    """What the audience reads on the slide: the outline's own words, not the speaker notes and not
+    the canvas, which is composed rather than written."""
+    return [
+        slide.title,
+        slide.subtitle,
+        *slide.bullets,
+        slide.secondary_title,
+        *slide.secondary_bullets,
+    ]
+
+
+def _length_faults(slide: Slide) -> list[str]:
+    """The slide rules, one fault per break: the title, the bullet list, one bullet, or the whole
+    face saying too much. Secondary bullets ride in the face total, not under a cap of their own."""
+    faults = []
+
+    title = _words(slide.title)
+    if title > MAX_TITLE_WORDS:
+        faults.append(
+            f"{slide.candidate_id}: the title is {title} words, at most {MAX_TITLE_WORDS}"
+        )
+
+    if len(slide.bullets) > MAX_BULLETS:
+        faults.append(
+            f"{slide.candidate_id}: there are {len(slide.bullets)} bullets, at most {MAX_BULLETS}"
+        )
+    for position, bullet in enumerate(slide.bullets, start=1):
+        words = _words(bullet)
+        if words > MAX_BULLET_WORDS:
+            faults.append(
+                f"{slide.candidate_id}: bullet {position} is {words} words, at most "
+                f"{MAX_BULLET_WORDS}"
+            )
+
+    face = sum(_words(text) for text in _face(slide))
+    if face > MAX_SLIDE_WORDS:
+        faults.append(
+            f"{slide.candidate_id}: the slide face is {face} words, at most {MAX_SLIDE_WORDS}"
+        )
+    return faults
+
+
 def order_fault(slides: list[Slide], selection: Selection) -> str | None:
     """None once every chosen candidate has exactly one slide, in selection order. Shared by
     `problems()` and `pipeline.render()`, which used to hand-roll the identical check."""
@@ -54,6 +112,9 @@ def slide_problems(slides: list[Slide], index: Index) -> list[str]:
     slide carries no evidence to check by design — the caller already guaranteed its id doesn't
     collide with a real candidate.
 
+    The slide rules ride along with the grounding: they are about the shape of a slide, not about
+    what backs it, so a free slide is held to them as well.
+
     Names are checked against the whole index rather than the slide's own candidate. Nothing
     fabricated passes either way, but scoping it per candidate also rejected true statements — "this
     replaces src/session.py", "now calls verify()" — and a slide that may not refer to anything
@@ -73,6 +134,7 @@ def slide_problems(slides: list[Slide], index: Index) -> list[str]:
             for image in images
             if image and not _known_image(image, paths)
         ]
+        faults += _length_faults(slide)
         if slide.free:
             continue
 
