@@ -4,6 +4,8 @@ How to get a clean checkout running, the loop you iterate in, and where the code
 framing is in [README.md](README.md); architecture and the rules that govern a change are in
 [CLAUDE.md](CLAUDE.md).
 
+Maintained by the Standup team.
+
 ## Backend setup
 
 Python 3.12 or newer; `pyproject.toml` declares `requires-python = ">=3.12"`.
