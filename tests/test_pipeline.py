@@ -309,6 +309,17 @@ def test_writing_a_slide_for_something_not_chosen_is_refused(store, project, ind
     assert not (store.paths(project.id).deck / pipeline.PLAN_FILE).is_file()
 
 
+def test_writing_a_slide_that_says_too_much_is_refused(store, project, index):
+    """The slide rules are enforced where a deck is written, so a long title never reaches the plan
+    or the renderer - the writer is told which rule it broke."""
+    deck = pipeline.select(store, project.id, index, "standup", Scope(slide_budget=1))
+    verbose = Slide(candidate_id=deck.selection.chosen[0].candidate.id, title=" ".join(["word"] * 13))
+
+    with pytest.raises(InvalidInput, match="the title is 13 words, at most 12"):
+        pipeline.write(store, project.id, index, [verbose])
+    assert not (store.paths(project.id).deck / pipeline.PLAN_FILE).is_file()
+
+
 def test_a_free_slide_needs_no_candidate(store, project, index):
     pipeline.select(store, project.id, index, "standup", Scope(slide_budget=2))
     free = Slide(candidate_id="title", free=True, title="Standup", bullets=[])
