@@ -1,4 +1,5 @@
-"""The trust boundary: a plan that drifts from the selection, or names what does not exist, is refused."""
+"""The trust boundary: a plan that drifts from the selection, names what does not exist, or says more
+than a slide can carry is refused."""
 
 import re
 from pathlib import PurePosixPath
@@ -14,6 +15,13 @@ _TOKEN = re.compile(r"[A-Za-z0-9_./-]+")
 # "Figure (below)" - a parenthetical, not a call - isn't misread as one; nested calls in the
 # argument list aren't matched, which is a real bullet's prose, not real code.
 _CALL = re.compile(r"(?<![.\w])([A-Za-z_]\w*)\([^()]*\)")
+
+# How much a slide may say. These are the numbers a deck is legible at, so they live here rather
+# than in a prompt: the writer is held to them by the check, not by an estimate of what it can hold.
+MAX_TITLE_WORDS = 12
+MAX_BULLETS = 5
+MAX_BULLET_WORDS = 15
+MAX_FACE_WORDS = 60
 
 
 def _named_files(text: str, suffixes: set[str]) -> set[str]:
@@ -33,6 +41,48 @@ def _known_image(image: str, paths: set[str]) -> bool:
     return image in paths and PurePosixPath(image).suffix.lower() in IMAGE_MEDIA_TYPES
 
 
+def _words(text: str) -> int:
+    """Runs of non-space. `src/auth.py` is one word on a slide, not three, and a hyphen joins."""
+    return len(text.split())
+
+
+def _face(slide: Slide) -> str:
+    """What lands on the canvas. Speaker notes are off it, so they are not counted here."""
+    return " ".join(
+        (
+            slide.title,
+            slide.subtitle,
+            *slide.bullets,
+            slide.secondary_title,
+            *slide.secondary_bullets,
+        )
+    )
+
+
+def _broke(slide: Slide, subject: str, count: int, limit: int, unit: str) -> str:
+    """One fault, shaped like the others here: the slide, then what it said too much of. The subject
+    carries its own article - "a bullet", not "the bullet" - because that is how it reads."""
+    return f"{slide.candidate_id}: {subject} has {count} {unit}, at most {limit}"
+
+
+def _legibility_faults(slide: Slide) -> list[str]:
+    """Every limit this slide breaks. Each fault names the number it broke, so the writer knows what
+    to cut back to."""
+    faults = []
+
+    if (title := _words(slide.title)) > MAX_TITLE_WORDS:
+        faults.append(_broke(slide, "the title", title, MAX_TITLE_WORDS, "words"))
+    if (bullets := len(slide.bullets)) > MAX_BULLETS:
+        faults.append(_broke(slide, "the slide", bullets, MAX_BULLETS, "bullets"))
+    for bullet in [*slide.bullets, *slide.secondary_bullets]:
+        if (length := _words(bullet)) > MAX_BULLET_WORDS:
+            faults.append(_broke(slide, "a bullet", length, MAX_BULLET_WORDS, "words"))
+    if (face := _words(_face(slide))) > MAX_FACE_WORDS:
+        faults.append(_broke(slide, "the slide face", face, MAX_FACE_WORDS, "words"))
+
+    return faults
+
+
 def order_fault(slides: list[Slide], selection: Selection) -> str | None:
     """None once every chosen candidate has exactly one slide, in selection order. Shared by
     `problems()` and `pipeline.render()`, which used to hand-roll the identical check."""
@@ -50,9 +100,10 @@ def problems(plan: SlidePlan, selection: Selection, index: Index) -> list[str]:
 
 
 def slide_problems(slides: list[Slide], index: Index) -> list[str]:
-    """Grounding faults for the slides being written, without requiring a complete plan. A free
-    slide carries no evidence to check by design — the caller already guaranteed its id doesn't
-    collide with a real candidate.
+    """Grounding and legibility faults for the slides being written, without requiring a complete
+    plan. A free slide carries no evidence to check by design — the caller already guaranteed its id
+    doesn't collide with a real candidate — but it still has to read as a slide, so the word and
+    bullet limits apply to it as well.
 
     Names are checked against the whole index rather than the slide's own candidate. Nothing
     fabricated passes either way, but scoping it per candidate also rejected true statements — "this
@@ -67,6 +118,8 @@ def slide_problems(slides: list[Slide], index: Index) -> list[str]:
     symbols = {symbol.name for facts in index.files for symbol in facts.symbols}
 
     for slide in slides:
+        faults += _legibility_faults(slide)
+
         images = [slide.image, *(element.image for element in slide.elements)]
         faults += [
             f"{slide.candidate_id}: there is no attached image {image!r}"

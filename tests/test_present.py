@@ -169,6 +169,100 @@ def test_a_parenthetical_is_not_misread_as_a_call(selection, index):
     assert problems(drafted, selection, index) == []
 
 
+def words(count: int) -> str:
+    return " ".join(f"w{index}" for index in range(count))
+
+
+def test_a_title_of_thirteen_words_is_refused(index):
+    slide = Slide(candidate_id="src/auth.py", title=words(13))
+    assert any("the title has 13 words, at most 12" in p for p in slide_problems([slide], index))
+
+
+def test_a_title_of_twelve_words_is_accepted(index):
+    assert slide_problems([Slide(candidate_id="src/auth.py", title=words(12))], index) == []
+
+
+def test_a_sixth_bullet_is_refused(index):
+    slide = Slide(candidate_id="src/auth.py", title="Auth", bullets=[f"b{i}" for i in range(6)])
+    assert any("the slide has 6 bullets, at most 5" in p for p in slide_problems([slide], index))
+
+
+def test_five_bullets_are_accepted(index):
+    slide = Slide(candidate_id="src/auth.py", title="Auth", bullets=[f"b{i}" for i in range(5)])
+    assert slide_problems([slide], index) == []
+
+
+def test_a_sixteenth_word_in_a_bullet_is_refused(index):
+    slide = Slide(candidate_id="src/auth.py", title="Auth", bullets=[words(16)])
+    assert any("a bullet has 16 words, at most 15" in p for p in slide_problems([slide], index))
+
+
+def test_a_fifteen_word_bullet_is_accepted(index):
+    slide = Slide(candidate_id="src/auth.py", title="Auth", bullets=[words(15)])
+    assert slide_problems([slide], index) == []
+
+
+def test_a_secondary_bullet_is_held_to_the_same_word_limit(index):
+    slide = Slide(candidate_id="src/auth.py", title="Auth", secondary_bullets=[words(16)])
+    assert any("a bullet has 16 words" in p for p in slide_problems([slide], index))
+
+
+def test_the_sixty_words_are_counted_across_the_whole_face(index):
+    slide = Slide(
+        candidate_id="src/auth.py",
+        title=words(12),
+        subtitle=words(10),
+        bullets=[words(15), words(15)],
+        secondary_title=words(4),
+        secondary_bullets=[words(5)],
+    )
+    assert any("the slide face has 61 words, at most 60" in p for p in slide_problems([slide], index))
+
+
+def test_a_face_of_sixty_words_is_accepted(index):
+    slide = Slide(
+        candidate_id="src/auth.py",
+        title=words(12),
+        subtitle=words(10),
+        bullets=[words(15), words(15)],
+        secondary_title=words(4),
+        secondary_bullets=[words(4)],
+    )
+    assert slide_problems([slide], index) == []
+
+
+def test_speaker_notes_are_not_part_of_the_face(index):
+    slide = Slide(
+        candidate_id="src/auth.py",
+        title="Auth",
+        bullets=["Signed tokens"],
+        speaker_notes=words(300),
+    )
+    assert slide_problems([slide], index) == []
+
+
+def test_a_free_slide_still_has_to_read_as_a_slide(index):
+    """Free slides are excused from grounding, not from being a slide."""
+    slide = Slide(candidate_id="cover", free=True, title=words(13))
+    assert any("the title has 13 words" in p for p in slide_problems([slide], index))
+
+
+def test_every_limit_a_slide_breaks_is_its_own_fault(index):
+    slide = Slide(candidate_id="src/auth.py", title=words(13), bullets=[words(16)] * 6)
+    faults = slide_problems([slide], index)
+
+    assert any("the title has 13 words" in fault for fault in faults)
+    assert any("the slide has 6 bullets" in fault for fault in faults)
+    assert sum("a bullet has 16 words" in fault for fault in faults) == 6
+    assert any("the slide face has" in fault for fault in faults)
+
+
+def test_a_crowded_slide_is_refused_in_a_plan_too(selection, index):
+    drafted = good_plan()
+    drafted.slides[0].bullets = [words(16)]
+    assert any("a bullet has 16 words" in p for p in problems(drafted, selection, index))
+
+
 def test_evidence_carries_the_commits_but_never_the_scores_or_the_cut(selection, index):
     cited = evidence(selection, index)
 
