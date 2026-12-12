@@ -104,19 +104,17 @@ $$c^{\star} = \arg\max_{c \in R \setminus S} \left[ \lambda \, \widehat{\mathrm{
 
 Measured on Gemini Flash-Lite. Cost and speed depend on the model you connect.
 
-## Running the checks
+## Tests and lint
 
 The backend and UI checks CI runs ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
 
 ```sh
 # Backend: tests and lint
-pip install -e ".[dev]"
 ruff check src tests
 python -m pytest -q
 
 # UI: tests and lint (run from ui/)
 cd ui
-npm ci
 npm run lint
 npm test
 ```
