@@ -25,6 +25,47 @@ test("arrow keys walk the deck and stop at both ends", () => {
   expect(shown()).toBe("Third");
 });
 
+test("Home and End jump to the first and last slide from wherever the deck is", () => {
+  render(<Slides deck={DECK} />);
+
+  fireEvent.keyDown(window, { key: "ArrowRight" });
+  fireEvent.keyDown(window, { key: "End" });
+  expect(shown()).toBe("Third");
+
+  fireEvent.keyDown(window, { key: "Home" });
+  expect(shown()).toBe("First");
+});
+
+test("Home and End are ignored while typing in an input, like the arrows", () => {
+  render(
+    <>
+      <Slides deck={DECK} />
+      <input aria-label="Filter slides" />
+    </>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Slide 2: Second" }));
+
+  fireEvent.keyDown(screen.getByLabelText("Filter slides"), { key: "End" });
+  expect(shown()).toBe("Second");
+  fireEvent.keyDown(screen.getByLabelText("Filter slides"), { key: "Home" });
+  expect(shown()).toBe("Second");
+});
+
+test("Home and End are ignored while a dialog is open, like the arrows", () => {
+  render(
+    <>
+      <Slides deck={DECK} />
+      <dialog open />
+    </>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Slide 2: Second" }));
+
+  fireEvent.keyDown(window, { key: "End" });
+  expect(shown()).toBe("Second");
+  fireEvent.keyDown(window, { key: "Home" });
+  expect(shown()).toBe("Second");
+});
+
 test("a slide shows the bullets behind it", () => {
   render(<Slides deck={DECK} />);
   // Thumbnails render the same faces, so scope to the stage — the only one in the a11y tree.
@@ -116,6 +157,15 @@ test("a shorter deck cannot strand the pick past its end", () => {
   expect(shown()).toBe("Second");
   // Only the current thumbnail is tabbable, so a stranded pick would leave the strip unreachable.
   expect(screen.getByRole("button", { name: "Slide 2: Second" }).tabIndex).toBe(0);
+});
+
+test("End with no deck yet cannot strand the pick below the deck that arrives", () => {
+  const view = render(<Slides deck={null} />);
+  fireEvent.keyDown(window, { key: "End" });
+
+  view.rerender(<Slides deck={DECK} />);
+
+  expect(shown()).toBe("First");
 });
 
 test("a project with no deck says so instead of rendering an empty stage", () => {

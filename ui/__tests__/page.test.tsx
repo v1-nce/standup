@@ -192,3 +192,19 @@ test("the composer keeps the arrow keys the deck would otherwise take", async ()
   fireEvent.keyDown(composer(), { key: "ArrowRight" });
   expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Auth");
 });
+
+test("the composer keeps Home and End the deck would otherwise take", async () => {
+  render(<Page />);
+  await screen.findByText("No deck yet");
+
+  fireEvent.change(composer(), { target: { value: "go" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await screen.findByRole("button", { name: "Slide 2: Index" });
+
+  fireEvent.keyDown(composer(), { key: "End" });
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Auth");
+
+  fireEvent.click(screen.getByRole("button", { name: "Slide 2: Index" }));
+  fireEvent.keyDown(composer(), { key: "Home" });
+  expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Index");
+});
