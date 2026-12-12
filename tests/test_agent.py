@@ -881,6 +881,36 @@ async def test_the_prompt_echoes_the_standing_scope(store, project, index):
     assert "scope: 2 slides | keywords router | for the team" in client.prompts[0]
 
 
+async def test_the_prompt_echoes_the_purpose_next_to_the_audience(store, project, index):
+    pipeline.select(
+        store, project.id, index, "decide the auth approach",
+        Scope(slide_budget=2, purpose="review", audience="the team"),
+    )
+
+    client = StubClient(Turn(reply="ok"))
+    await talk(client, store, project.id, "what's the current scope?")
+
+    assert "scope: 2 slides | review deck | for the team" in client.prompts[0]
+
+
+def test_the_writing_prompt_carries_every_purpose_shape():
+    """A purpose whose beats are absent from the one prompt that writes decks cannot shape one."""
+    for purpose, beats in agent.PURPOSE_SHAPES.items():
+        assert f"  {purpose} - {', '.join(beats)}." in agent.SYSTEM
+
+
+def test_select_persists_the_purpose_with_the_scope(store, project, index):
+    apply(
+        store, project.id, index,
+        Select(
+            action="select",
+            request="demo the router",
+            scope=Scope(slide_budget=1, purpose="demo"),
+        ),
+    )
+    assert pipeline.read(store, project.id).selection.scope.purpose == "demo"
+
+
 async def test_a_commands_own_outcome_reaches_the_next_round(store, project, index):
     """No assistant turn is ever sent, so the model's only memory of what it tried is this line -
     without it "do not repeat it" asks the model to remember something it was never shown."""

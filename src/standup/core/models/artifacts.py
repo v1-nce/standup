@@ -53,6 +53,9 @@ class Index(BaseModel):
     emphasis: dict[str, float] = {}
 
 
+Purpose = Literal["update", "demo", "review", "onboarding"]
+
+
 class Scope(BaseModel):
     """What the request puts in play — the one model output that precedes any derived work."""
 
@@ -61,6 +64,7 @@ class Scope(BaseModel):
     paths: list[str] = []
     keywords: list[str] = []
     audience: str | None = None
+    purpose: Purpose | None = None
     slide_budget: int = Field(ge=1)
 
 
