@@ -9,6 +9,7 @@ function show(overrides: Partial<Projects> = {}, onSelect = vi.fn()) {
     projects: [project("a-1", "standup"), project("b-2", "flask")],
     error: null,
     loading: false,
+    clearError: vi.fn(),
     create: vi.fn(() => Promise.resolve(project("c-3", "flask"))),
     rename: vi.fn(() => Promise.resolve()),
     remove: vi.fn(() => Promise.resolve()),
@@ -131,4 +132,12 @@ test("a name the backend rejects stays on screen to be corrected", async () => {
 test("a failed read is reported, not swallowed", () => {
   show({ projects: [], error: "boom" });
   expect(screen.getByText("boom")).toBeDefined();
+});
+
+test("dismissing the failure hands its clearing to the projects hook", () => {
+  const { projects } = show({ projects: [], error: "boom" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss error" }));
+
+  expect(projects.clearError).toHaveBeenCalled();
 });

@@ -72,5 +72,5 @@ export function useConversation(projectId: string | null) {
     [projectId, refresh],
   );
 
-  return { messages, deck, pending, error, loading, send };
+  return { messages, deck, pending, error, clearError: () => setError(null), loading, send };
 }

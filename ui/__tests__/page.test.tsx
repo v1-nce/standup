@@ -47,6 +47,21 @@ test("the shell composes a rail toggle, a conversation, a composer and a stage",
   expect(await screen.findByText("No deck yet")).toBeDefined();
 });
 
+test("a failed conversation read is reported and dismissing clears it", async () => {
+  const fetched = server();
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url.endsWith("/chat")
+      ? Promise.resolve(Response.json({ detail: "chat log lost" }, { status: 500 }))
+      : fetched(url, init),
+  );
+  render(<Page />);
+
+  expect(await screen.findByText("chat log lost")).toBeDefined();
+
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss error" }));
+  expect(screen.queryByText("chat log lost")).toBeNull();
+});
+
 test("sending a message shows the reply and the deck it produced", async () => {
   render(<Page />);
   await screen.findByText("No deck yet");

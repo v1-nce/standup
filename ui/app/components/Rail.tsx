@@ -14,7 +14,7 @@ export function Rail({
   onSelect,
   onToggle,
   open,
-  projects: { create, error, loading, projects, remove, rename },
+  projects: { clearError, create, error, loading, projects, remove, rename },
   selectedId,
 }: {
   onSelect: (id: string) => void;
@@ -50,7 +50,7 @@ export function Rail({
         </div>
 
         <nav className="scroll-thin flex min-h-0 min-w-64 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3">
-          {error && <ErrorBanner message={error} />}
+          {error && <ErrorBanner message={error} onDismiss={clearError} />}
           {!error && loading && (
             <p className="px-1 py-2 font-mono text-xs text-ink-soft">Loading…</p>
           )}

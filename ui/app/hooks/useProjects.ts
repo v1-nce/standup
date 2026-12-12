@@ -27,6 +27,7 @@ export function useProjects() {
     projects,
     error,
     loading,
+    clearError: () => setError(null),
     create: (name: string): Promise<Project | null> =>
       api
         .createProject(name)
