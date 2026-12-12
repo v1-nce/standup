@@ -8,7 +8,8 @@ import { useProjectContext } from "@/app/hooks/useContext";
 /** What a project may draw on. A folder is named by its path; a document is handed over whole,
  *  because a page is never told where a dropped file lives. */
 export function ContextModal({ onClose, projectId }: { onClose: () => void; projectId: string }) {
-  const { addFiles, addFolder, busy, error, remove, resources } = useProjectContext(projectId);
+  const { addFiles, addFolder, busy, clearError, error, remove, resources } =
+    useProjectContext(projectId);
   const frame = useRef<HTMLDialogElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
   const [path, setPath] = useState("");
@@ -91,7 +92,7 @@ export function ContextModal({ onClose, projectId }: { onClose: () => void; proj
           />
         </div>
 
-        {error && <ErrorBanner message={error} />}
+        {error && <ErrorBanner message={error} onDismiss={clearError} />}
 
         <ul className="scroll-thin min-h-0 flex-1 overflow-y-auto">
           {resources.map((resource) => (

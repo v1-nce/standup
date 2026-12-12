@@ -27,7 +27,7 @@ export default function Home() {
   if (picked && !projects.projects.some((p) => p.id === picked)) setPicked(null);
   const selectedId = picked ?? projects.projects[0]?.id ?? null;
   const selectedProject = projects.projects.find((p) => p.id === selectedId);
-  const { deck, error, loading, messages, pending, send } = useConversation(selectedId);
+  const { clearError, deck, error, loading, messages, pending, send } = useConversation(selectedId);
   const { dark, toggle: toggleTheme } = useTheme();
   const model = useModel();
 
@@ -90,7 +90,7 @@ export default function Home() {
               pending={pending}
               projectName={selectedProject?.name ?? null}
             />
-            {error && <ErrorBanner message={error} />}
+            {error && <ErrorBanner message={error} onDismiss={clearError} />}
             <Composer disabled={!selectedId || pending} onSend={send} />
           </section>
 

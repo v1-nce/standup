@@ -53,6 +53,7 @@ export function useProjectContext(projectId: string) {
     resources,
     error,
     busy,
+    clearError: () => setError(null),
     addFolder: (location: string) => added(api.addPaths(projectId, [location])),
     addFiles: (files: FileList | File[]) =>
       files.length ? added(api.addFiles(projectId, files)) : Promise.resolve(),
