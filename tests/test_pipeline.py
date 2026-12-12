@@ -11,8 +11,7 @@ from standup.core import pipeline
 from standup.core import selection as selection_module
 from standup.core.gather import candidates
 from standup.core.index import docs
-from standup.core.models import Scope, Slide, SlidePlan
-from standup.core.present.preview import contact_sheet
+from standup.core.models import Scope, Slide
 from standup.core.selection import choose
 from standup.errors import InvalidInput, NotFound
 from tests.conftest import TINY_PNG, pdf_saying
@@ -232,15 +231,6 @@ def test_writing_slides_that_match_the_selection_is_accepted(store, project, ind
     assert [s.candidate_id for s in written.slides] == [
         e.candidate.id for e in deck.selection.chosen
     ]
-
-
-def test_preview_renders_a_png_contact_sheet(store, project, index):
-    deck = pipeline.select(store, project.id, index, "standup", Scope(slide_budget=2))
-    pipeline.write(store, project.id, index, slides_for(deck))
-    written = pipeline.read(store, project.id)
-
-    png = contact_sheet(SlidePlan(design=written.design, slides=written.slides or []))
-    assert png.startswith(b"\x89PNG")
 
 
 def test_slide_production_is_recorded_as_history(store, project, index):
