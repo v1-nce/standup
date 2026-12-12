@@ -3,8 +3,8 @@
 from standup.core.models import Index, Selection
 
 
-def evidence(selection: Selection, index: Index, sources: dict[str, str] | None = None) -> str:
-    """Everything the model may write a slide from.
+def evidence_blocks(selection: Selection, index: Index, sources: dict[str, str] | None = None) -> list[str]:
+    """One block per chosen candidate: the lines a slide may cite from that candidate.
 
     `sources` is the current text of each file, read from disk by the caller — the index stores none,
     because storing it would grow with the resource. Without it a slide can only restate a commit
@@ -40,4 +40,9 @@ def evidence(selection: Selection, index: Index, sources: dict[str, str] | None 
             lines.append(f"source:\n{source}")
 
         blocks.append("\n".join(lines))
-    return "\n\n".join(blocks)
+    return blocks
+
+
+def evidence(selection: Selection, index: Index, sources: dict[str, str] | None = None) -> str:
+    """Everything the model may write a slide from, one block per chosen candidate."""
+    return "\n\n".join(evidence_blocks(selection, index, sources))

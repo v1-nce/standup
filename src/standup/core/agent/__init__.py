@@ -2,7 +2,9 @@
 
 import asyncio
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -18,7 +20,7 @@ from standup.core.models import (
     Slide,
     SlidePlan,
 )
-from standup.core.present import evidence, order_fault
+from standup.core.present import evidence_blocks, order_fault
 from standup.core.present.preview import contact_sheet
 from standup.core.projects import ChatLog, ProjectStore
 from standup.errors import NotFound, StandupError
@@ -40,6 +42,17 @@ MAX_PREFERENCES = 15
 # The model's own working memory, carried between rounds. Bounded on the way back in so a verbose
 # model can't inflate every later round's prompt.
 MAX_NOTES_CHARS = 800
+# Every prompt sent to the model is bounded to this many tokens (estimated - see `_tokens`). The
+# per-round prompt otherwise grows with the conversation, the deck and the evidence behind it, so
+# cost per call had no ceiling. 24k tokens holds the system prompt, the deck state and a dozen
+# exchanges with room for full evidence, and stays far under every catalog model's context window.
+PROMPT_TOKEN_BUDGET = 24_000
+# The budget is estimated from characters because a real tokenizer would be a dependency for a
+# ceiling, not a count anyone is billed on. 4 characters per token is the usual prose/code figure.
+CHARS_PER_TOKEN = 4
+# An excerpt is never trimmed below this many characters while anything longer remains; past that
+# it is dropped whole, keeping only its id line.
+EXCERPT_FLOOR_CHARS = 200
 _TERM = re.compile(r"[a-z0-9_.-]{3,}")
 _BORING_TERMS = {"about", "attached", "document", "file", "files", "tell", "what", "with"}
 
@@ -284,31 +297,121 @@ def _write_blocker(current: Deck | None, command: Command) -> str | None:
     return None
 
 
-async def _visual_review(client: ModelClient, deck: Deck | None) -> str:
+async def _visual_review(client: ModelClient, deck: Deck | None, log: ChatLog | None = None) -> str:
     """Render the deck and ask the model to critique its own work — the eyes-and-ears step. Skipped
     for clients that cannot see images, and on any render or vision failure: a review is a bonus,
-    never a reason to fail the turn."""
+    never a reason to fail the turn. Its text prompt is a fixed sentence, so only its size is
+    logged; the contact sheet is an image, not prompt text."""
     describe = getattr(client, "describe_image", None)
     if describe is None or not deck or not deck.slides:
         return ""
     plan = SlidePlan(design=deck.design, slides=deck.slides)
+    prompt = (
+        "This is the current slide deck. In 2-3 sentences, critique its visual quality: "
+        "hierarchy, readability, density, and anything that looks unfinished or off."
+    )
     try:
         png = await asyncio.to_thread(contact_sheet, plan)
-        return await describe(
-            png,
-            "image/png",
-            prompt=(
-                "This is the current slide deck. In 2-3 sentences, critique its visual quality: "
-                "hierarchy, readability, density, and anything that looks unfinished or off."
-            ),
-        )
+        if log is not None:
+            await asyncio.to_thread(
+                log.append,
+                "prompt",
+                f"{_tokens(prompt)} tokens ({len(prompt)} chars) + contact sheet image",
+            )
+        return await describe(png, "image/png", prompt=prompt)
     except StandupError:
         return ""
 
 
-def _indexed_excerpts(index: Index | None, history: list[ChatMessage]) -> str:
+def _tokens(text: str) -> int:
+    """Ceiling estimate at CHARS_PER_TOKEN, so a prompt measured as fitting never surprises."""
+    return -(-len(text) // CHARS_PER_TOKEN)
+
+
+@dataclass
+class _Piece:
+    """One block a call sends. `message` and `excerpt` pieces are what the budget trims; `fixed`
+    pieces - facts, resources, deck state, preferences, notes, results, round instructions - never
+    are. `title` is the section heading, shown once above the section's first surviving piece."""
+
+    kind: Literal["fixed", "message", "excerpt"]
+    head: str = ""
+    body: str = ""
+    title: str = ""
+
+    @property
+    def text(self) -> str:
+        return self.head + self.body
+
+
+@dataclass
+class PromptUsage:
+    """What one model call actually sent, as the job log records it."""
+
+    tokens: int
+    chars: int
+    messages_dropped: int = 0
+    excerpts_trimmed: int = 0
+
+    def line(self) -> str:
+        trimmed = []
+        if self.messages_dropped:
+            trimmed.append(f"dropped {self.messages_dropped} oldest messages")
+        if self.excerpts_trimmed:
+            trimmed.append(f"trimmed {self.excerpts_trimmed} excerpts")
+        return f"{self.tokens} tokens ({self.chars} chars)" + (
+            "; " + ", ".join(trimmed) if trimmed else ""
+        )
+
+
+def _bound(pieces: list[_Piece]) -> tuple[str, PromptUsage]:
+    """Fit one call's pieces into PROMPT_TOKEN_BUDGET and say what was sent.
+
+    The oldest messages go first, then the longest excerpts - halved until they reach
+    EXCERPT_FLOOR_CHARS, then dropped whole, id line included - and the fixed pieces never go, so
+    the deck state and the round's results always survive. Pieces arrive in the order the prompt
+    reads, so the first message piece is the oldest and the longest excerpt is whichever block
+    carries the most text right now. If the fixed pieces alone exceed the budget the prompt still
+    goes out with every trimmable piece gone: a deck too large to describe is a deck the model must
+    still be able to work on, and the log records the size it actually reached.
+    """
+    dropped = trimmed = 0
+
+    def over_budget() -> bool:
+        return sum(_tokens(piece.text) for piece in pieces) > PROMPT_TOKEN_BUDGET
+
+    while over_budget():
+        oldest = next((piece for piece in pieces if piece.kind == "message"), None)
+        if oldest is not None:
+            pieces.remove(oldest)
+            dropped += 1
+            continue
+        excerpts = [piece for piece in pieces if piece.kind == "excerpt"]
+        if not excerpts:
+            break  # only fixed pieces remain, and they are never trimmed
+        longest = max(excerpts, key=lambda piece: len(piece.body))
+        if len(longest.body) > EXCERPT_FLOOR_CHARS:
+            longest.body = longest.body[: max(EXCERPT_FLOOR_CHARS, len(longest.body) // 2)]
+        else:
+            pieces.remove(longest)
+        trimmed += 1
+
+    shown: set[str] = set()
+    blocks = []
+    for piece in pieces:
+        if not piece.text:
+            continue
+        blocks.append(
+            f"{piece.title}\n{piece.text}" if piece.title and piece.title not in shown else piece.text
+        )
+        shown.add(piece.title)
+    prompt = "\n\n".join(blocks)
+    return prompt, PromptUsage(_tokens(prompt), len(prompt), dropped, trimmed)
+
+
+def _indexed_excerpts(index: Index | None, history: list[ChatMessage]) -> list[_Piece]:
     if not index:
-        return ""
+        return []
     terms = _terms(history)
     available = [facts for facts in index.files if facts.excerpt]
     matched = [
@@ -319,11 +422,15 @@ def _indexed_excerpts(index: Index | None, history: list[ChatMessage]) -> str:
     # ponytail: wording that shares no literal term with anything indexed falls back to whatever
     # comes first, rather than showing nothing — a rank-ordered fallback is the upgrade if that
     # proves too arbitrary.
-    blocks = []
-    for facts in (matched or available)[:MAX_PROMPT_EXCERPTS]:
-        text = " ".join(facts.excerpt.split())[:PROMPT_EXCERPT_CHARS]
-        blocks.append(f"id: {facts.path}\ntext: {text}")
-    return "\n\n".join(blocks)
+    return [
+        _Piece(
+            "excerpt",
+            head=f"id: {facts.path}\n",
+            body=" ".join(facts.excerpt.split())[:PROMPT_EXCERPT_CHARS],
+            title="RELEVANT INDEXED EXCERPTS",
+        )
+        for facts in (matched or available)[:MAX_PROMPT_EXCERPTS]
+    ]
 
 
 def _sources(store: ProjectStore, project_id: str, deck: Deck) -> dict[str, str]:
@@ -333,6 +440,23 @@ def _sources(store: ProjectStore, project_id: str, deck: Deck) -> dict[str, str]
         store,
         project_id,
         [path for entry in deck.selection.chosen for path in entry.candidate.paths],
+    )
+
+
+def _evidence_piece(block: str) -> _Piece:
+    """One candidate's evidence: the id, files, defines and changed lines stay; the text and source
+    after them are what the budget trims. The first `text:`/`source:` line is the boundary - a
+    multi-line commit message could fake one further down, which would only move where a trim starts."""
+    lines = block.split("\n")
+    cut = next(
+        (i for i, line in enumerate(lines) if line.startswith(("text: ", "source:"))), len(lines)
+    )
+    head = "\n".join(lines[:cut])
+    return _Piece(
+        "excerpt",
+        head=head + "\n" if cut < len(lines) else head,
+        body="\n".join(lines[cut:]),
+        title="EVIDENCE",
     )
 
 
@@ -382,8 +506,10 @@ def _prompt(
     may_command: bool = False,
     notes: str = "",
     review: bool = False,
-) -> str:
-    """Stable first, volatile last, so a cached prefix stays a prefix when caching lands."""
+) -> tuple[str, PromptUsage]:
+    """One bounded prompt per call: stable first, volatile last, so a cached prefix stays a prefix
+    when caching lands, then trimmed into PROMPT_TOKEN_BUDGET by `_bound`. Returns the prompt and
+    what sending it cost, for the job log."""
     try:
         deck: Deck | None = pipeline.read(store, project_id)
     except NotFound:
@@ -396,44 +522,69 @@ def _prompt(
         if index
         else "Nothing attached yet, so no deck can be built. Say so if one is asked for"
     )
-    recent = history[-MAX_HISTORY_MESSAGES:]
-    said = "\n".join(f"{message.role}: {message.content}" for message in recent)
-    cited = ""
+    # `command` lines are what earlier rounds actually ran - the model reads them back. A `prompt`
+    # line is this log's own bookkeeping, never part of a conversation, so the window counts only
+    # what was said.
+    said = [
+        message
+        for message in history
+        if message.role in ("user", "assistant", "command")
+    ][-MAX_HISTORY_MESSAGES:]
+    cited: list[_Piece] = []
     if deck and index:
         # The cut is the turn's highest-leverage decision; the model must see what each shortlist
         # candidate actually says before it throws it away. Ids and symbols alone starve it.
-        cited = evidence(deck.selection, index, _sources(store, project_id, deck))
+        cited = [
+            _evidence_piece(block)
+            for block in evidence_blocks(deck.selection, index, _sources(store, project_id, deck))
+        ]
     preferences = _preferences(pipeline.memory(store, project_id)) if deck else ""
-    blocks = [
-        # Stable across every round of this turn - changes only between turns, if at all.
-        f"{facts}. Today is {today.date().isoformat()}.",
-        f"CONTEXT RESOURCES\n{_resources(store, project_id)}",
-        f"RELEVANT INDEXED EXCERPTS\n{_indexed_excerpts(index, history)}",
-        f"CONVERSATION\n{said}",
+
+    messages = [
+        _Piece("message", body=f"{message.role}: {message.content}", title="CONVERSATION")
+        for message in said
+    ]
+    pieces: list[_Piece] = [
+        _Piece("fixed", head=f"{facts}. Today is {today.date().isoformat()}."),
+        _Piece("fixed", head=f"CONTEXT RESOURCES\n{_resources(store, project_id)}"),
         # Volatile: a command applied last round changes both of these before the next one is asked.
-        _deck_state(deck),
+        *_indexed_excerpts(index, history),
+        *messages,
+        _Piece("fixed", head=_deck_state(deck)),
     ]
     if preferences:
-        blocks.append(f"PREFERENCES\n{preferences}")
-    blocks.append(f"EVIDENCE\n{cited}")
+        pieces.append(_Piece("fixed", head=f"PREFERENCES\n{preferences}"))
+    pieces += cited
     if notes:
-        blocks.append(f"YOUR NOTES\n{notes[:MAX_NOTES_CHARS]}")
+        pieces.append(_Piece("fixed", head=f"YOUR NOTES\n{notes[:MAX_NOTES_CHARS]}"))
     if results:
-        blocks.append("RESULTS THIS TURN\n" + "\n".join(results))
+        pieces.append(_Piece("fixed", head="RESULTS THIS TURN\n" + "\n".join(results)))
     if last:
         if review:
-            blocks.append(
-                "VISUAL REVIEW ROUND\nA visual review just ran. If it flagged anything worth "
-                "fixing, run one update, write, or style command now; otherwise answer."
+            pieces.append(
+                _Piece(
+                    "fixed",
+                    head=(
+                        "VISUAL REVIEW ROUND\nA visual review just ran. If it flagged anything worth "
+                        "fixing, run one update, write, or style command now; otherwise answer."
+                    ),
+                )
             )
         elif may_command:
-            blocks.append(
-                "FINAL OPERATIONAL ROUND\nThe deck is incomplete. Exactly one command can still run. "
-                "Run it now if it can finish the deck; otherwise answer honestly."
+            pieces.append(
+                _Piece(
+                    "fixed",
+                    head=(
+                        "FINAL OPERATIONAL ROUND\nThe deck is incomplete. Exactly one command can still run. "
+                        "Run it now if it can finish the deck; otherwise answer honestly."
+                    ),
+                )
             )
         else:
-            blocks.append("LAST ROUND\nNo further commands will be run. Answer now with what stands.")
-    return "\n\n".join(blocks)
+            pieces.append(
+                _Piece("fixed", head="LAST ROUND\nNo further commands will be run. Answer now with what stands.")
+            )
+    return _bound(pieces)
 
 
 class Turn(BaseModel):
@@ -456,10 +607,11 @@ async def converse(
 ) -> str:
     """Answer the last message, changing the deck as the conversation requires.
 
-    `log`, when given, is where each round's command outcomes are persisted as they happen - the
-    same lines `results` carries within this turn, kept past it. Without a persisted record, a later
-    turn can only read the model's own reply, which may say a command succeeded when it didn't; `log`
-    is what lets it read back what actually ran.
+    `log`, when given, is where each round's outcomes are persisted as they happen: the `command`
+    lines - the same lines `results` carries within this turn, kept past it - and, for every model
+    call including the visual review, a `prompt` line recording what sending it cost. Without a
+    persisted record, a later turn can only read the model's own reply, which may say a command
+    succeeded when it didn't; `log` is what lets it read back what actually ran.
     """
     index = await pipeline.indexed(store, project_id)
     when = today or datetime.now(UTC)
@@ -472,9 +624,10 @@ async def converse(
     review_pending = False
 
     async def ask(*, last: bool, may_command: bool, notes: str, review: bool = False) -> Turn:
-        prompt = await asyncio.to_thread(
+        prompt, usage = await asyncio.to_thread(
             _prompt, store, project_id, index, history, results, when, last=last, may_command=may_command, notes=notes, review=review
         )
+        await record("prompt", usage.line())
         return await client.structured(prompt, Turn, system=SYSTEM)
 
     async def deck() -> Deck | None:
@@ -483,9 +636,9 @@ async def converse(
         except NotFound:
             return None
 
-    async def record(outcome: str) -> None:
+    async def record(role: str, outcome: str) -> None:
         if log is not None:
-            await asyncio.to_thread(log.append, "command", outcome)
+            await asyncio.to_thread(log.append, role, outcome)
 
     for round_number in range(MAX_ROUNDS):
         current = await deck()
@@ -536,7 +689,7 @@ async def converse(
         command = turn.commands[0]
         blocked = _write_blocker(current, command)
         outcome = blocked if blocked is not None else await asyncio.to_thread(apply, store, project_id, index, command)
-        await record(outcome)
+        await record("command", outcome)
         results.append(outcome)
         if outcome.startswith(f"{echo(command)} rejected:"):
             stalled = True
@@ -554,7 +707,7 @@ async def converse(
             and not reviewed
             and isinstance(command, (Write, Update, Style))
         ):
-            critique = await _visual_review(client, current)
+            critique = await _visual_review(client, current, log)
             if critique:
                 results.append("VISUAL REVIEW\n" + critique)
                 review_pending = True

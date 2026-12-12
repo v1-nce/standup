@@ -20,11 +20,12 @@ export function ChatPanel({
   projectName?: string | null;
 }) {
   const transcript = useRef<HTMLDivElement>(null);
-  // A `command` entry is what a round actually did, kept so the agent can read it back next turn -
-  // not something the person typed or read out loud, so it never becomes a chat bubble.
+  // `command` and `prompt` entries are what a round actually ran and what each model call sent, kept
+  // so the agent can read them back next turn - not something the person typed or read, so neither
+  // becomes a chat bubble.
   const said = messages.filter(
     (message): message is ChatMessage & { role: "user" | "assistant" } =>
-      message.role !== "command",
+      message.role === "user" || message.role === "assistant",
   );
 
   useEffect(() => {
