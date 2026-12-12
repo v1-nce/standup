@@ -2,8 +2,8 @@ import { act, renderHook } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { useInlineEdit } from "../app/hooks/useInlineEdit";
 
-function keyEvent(key: string) {
-  return { currentTarget: { value: "typed" }, key } as unknown as React.KeyboardEvent<HTMLInputElement>;
+function keyEvent(key: string, value = "typed") {
+  return { currentTarget: { value }, key } as unknown as React.KeyboardEvent<HTMLInputElement>;
 }
 
 function blurEvent(value: string) {
@@ -58,6 +58,17 @@ test("an empty value closes without committing", () => {
 
   expect(onCommit).not.toHaveBeenCalled();
   expect(result.current.editing).toBe(false);
+});
+
+test("an explicit empty commit is handed to the consumer, whose refusal keeps the field open", () => {
+  const onCommit = vi.fn(() => false);
+  const { result } = renderHook(() => useInlineEdit(onCommit));
+
+  act(() => result.current.open());
+  act(() => result.current.fieldProps.onKeyDown(keyEvent("Enter", "   ")));
+
+  expect(onCommit).toHaveBeenCalledWith("");
+  expect(result.current.editing).toBe(true);
 });
 
 test("a rejected async commit reopens the field instead of leaving it closed", async () => {
