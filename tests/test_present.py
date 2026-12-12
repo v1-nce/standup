@@ -305,6 +305,107 @@ def test_an_image_pointing_at_a_non_image_file_is_refused(selection, index):
     assert any("no attached image" in p for p in slide_problems([free], index))
 
 
+def _numbered(prefix: str, count: int) -> str:
+    """A phrase of exactly `count` words, none of which the index can mistake for a file or symbol."""
+    return " ".join(f"{prefix}{n}" for n in range(1, count + 1))
+
+
+def test_a_title_of_twelve_words_fits_but_thirteen_does_not(index):
+    drafted = good_plan()
+    drafted.slides[0].title = _numbered("title", 12)
+    assert slide_problems(drafted.slides, index) == []
+
+    drafted.slides[0].title = _numbered("title", 13)
+    faults = slide_problems(drafted.slides, index)
+    assert len(faults) == 1
+    assert "at most 12 words" in faults[0] and "13" in faults[0]
+
+
+def test_five_bullets_fill_a_slide_but_six_do_not(index):
+    drafted = good_plan()
+    drafted.slides[0].bullets = [_numbered("bullet", 1)] * 5
+    assert slide_problems(drafted.slides, index) == []
+
+    drafted.slides[0].bullets = [_numbered("bullet", 1)] * 6
+    faults = slide_problems(drafted.slides, index)
+    assert len(faults) == 1
+    assert "at most 5 bullets" in faults[0] and "6" in faults[0]
+
+
+def test_a_bullet_of_fifteen_words_fits_but_sixteen_does_not(index):
+    drafted = good_plan()
+    drafted.slides[0].bullets = [_numbered("bullet", 15)]
+    assert slide_problems(drafted.slides, index) == []
+
+    drafted.slides[0].bullets = [_numbered("bullet", 16)]
+    faults = slide_problems(drafted.slides, index)
+    assert len(faults) == 1
+    assert "at most 15 words" in faults[0] and "'bullet1 bullet2" in faults[0]
+
+
+def test_secondary_bullets_get_the_same_limits(index):
+    """Two columns render the same way, so one column holding six overfull bullets is no better."""
+    drafted = good_plan()
+    drafted.slides[0].secondary_bullets = [_numbered("point", 1)] * 6
+    assert any("at most 5 secondary bullets" in p for p in slide_problems(drafted.slides, index))
+
+    drafted.slides[0].secondary_bullets = [_numbered("point", 16)]
+    assert any(
+        "secondary bullet must be at most 15 words" in p for p in slide_problems(drafted.slides, index)
+    )
+
+
+def test_a_face_of_sixty_words_fits_but_sixty_one_is_refused(index):
+    filled = Slide(
+        candidate_id="src/auth.py",
+        title=_numbered("title", 10),
+        bullets=[_numbered("bullet", 10)] * 5,
+    )
+    assert slide_problems([filled], index) == []
+
+    filled.bullets[0] += " overflow"
+    faults = slide_problems([filled], index)
+    assert faults == ["src/auth.py: a slide face must be at most 60 words, but this one has 61"]
+
+
+def test_the_subtitle_counts_toward_the_face(index):
+    wordy = Slide(candidate_id="src/auth.py", title="Auth", subtitle=_numbered("sub", 60))
+    assert slide_problems([wordy], index) == [
+        "src/auth.py: a slide face must be at most 60 words, but this one has 61"
+    ]
+
+
+def test_speaker_notes_do_not_count_toward_the_face(index):
+    drafted = good_plan()
+    drafted.slides[0].speaker_notes = _numbered("note", 100)
+    assert slide_problems(drafted.slides, index) == []
+
+
+def test_canvas_text_is_not_part_of_the_face(index):
+    wall = Slide(
+        candidate_id="src/auth.py",
+        title="Auth",
+        elements=[
+            VisualElement(
+                id="wall", kind="text", x=5, y=5, width=60, height=20, text=_numbered("word", 100)
+            )
+        ],
+    )
+    assert slide_problems([wall], index) == []
+
+
+def test_a_free_slide_gets_the_same_face_limits(index):
+    """Free slides carry no evidence to check, but they show the same face as evidence slides."""
+    free = Slide(candidate_id="cover", free=True, title=_numbered("title", 13))
+    assert any("at most 12 words" in p for p in slide_problems([free], index))
+
+
+def test_an_overfull_slide_is_reported_as_a_plan_problem(selection, index):
+    drafted = good_plan()
+    drafted.slides[0].bullets = [_numbered("bullet", 1)] * 7
+    assert any("at most 5 bullets" in p for p in problems(drafted, selection, index))
+
+
 def _canvas_text(slide) -> str:
     return "\n".join(shape.text for shape in slide.shapes if shape.has_text_frame)
 

@@ -1,4 +1,5 @@
-"""The trust boundary: a plan that drifts from the selection, or names what does not exist, is refused."""
+"""The trust boundary: a plan that drifts from the selection, names what does not exist, or
+crams more onto a slide face than a slide can hold, is refused."""
 
 import re
 from pathlib import PurePosixPath
@@ -33,6 +34,51 @@ def _known_image(image: str, paths: set[str]) -> bool:
     return image in paths and PurePosixPath(image).suffix.lower() in IMAGE_MEDIA_TYPES
 
 
+# How much one slide face may say, whatever backs the slide.
+_TITLE_WORDS = 12
+_BULLET_SLOTS = 5
+_BULLET_WORDS = 15
+_FACE_WORDS = 60
+
+
+def _words(text: str) -> int:
+    """Words as a reader counts them: whitespace-separated."""
+    return len(text.split())
+
+
+def _face_problems(slide: Slide) -> list[str]:
+    """How much one slide may hold. Free slides included — the audience sees the same face either
+    way — and both bullet columns count, which render identically.
+    """
+    faults = []
+    title_words = _words(slide.title)
+    if title_words > _TITLE_WORDS:
+        faults.append(
+            f"{slide.candidate_id}: a title must be at most {_TITLE_WORDS} words,"
+            f" but this one has {title_words}"
+        )
+    for kind, bullets in (("bullet", slide.bullets), ("secondary bullet", slide.secondary_bullets)):
+        if len(bullets) > _BULLET_SLOTS:
+            faults.append(
+                f"{slide.candidate_id}: a slide has at most {_BULLET_SLOTS} {kind}s,"
+                f" but this one has {len(bullets)}"
+            )
+        faults += [
+            f"{slide.candidate_id}: a {kind} must be at most {_BULLET_WORDS} words,"
+            f" but {bullet!r} has {_words(bullet)}"
+            for bullet in bullets
+            if _words(bullet) > _BULLET_WORDS
+        ]
+    face = sum(_words(part) for part in (slide.title, slide.subtitle, slide.secondary_title))
+    face += sum(_words(bullet) for bullet in (*slide.bullets, *slide.secondary_bullets))
+    if face > _FACE_WORDS:
+        faults.append(
+            f"{slide.candidate_id}: a slide face must be at most {_FACE_WORDS} words,"
+            f" but this one has {face}"
+        )
+    return faults
+
+
 def order_fault(slides: list[Slide], selection: Selection) -> str | None:
     """None once every chosen candidate has exactly one slide, in selection order. Shared by
     `problems()` and `pipeline.render()`, which used to hand-roll the identical check."""
@@ -52,7 +98,8 @@ def problems(plan: SlidePlan, selection: Selection, index: Index) -> list[str]:
 def slide_problems(slides: list[Slide], index: Index) -> list[str]:
     """Grounding faults for the slides being written, without requiring a complete plan. A free
     slide carries no evidence to check by design — the caller already guaranteed its id doesn't
-    collide with a real candidate.
+    collide with a real candidate — but it still gets the face limits: the audience sees one deck
+    either way.
 
     Names are checked against the whole index rather than the slide's own candidate. Nothing
     fabricated passes either way, but scoping it per candidate also rejected true statements — "this
@@ -73,6 +120,7 @@ def slide_problems(slides: list[Slide], index: Index) -> list[str]:
             for image in images
             if image and not _known_image(image, paths)
         ]
+        faults += _face_problems(slide)
         if slide.free:
             continue
 
