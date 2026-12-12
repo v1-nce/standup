@@ -288,15 +288,17 @@ export interface components {
         /**
          * ChatMessage
          * @description A `command` entry is what a round actually did - the same outcome line `results` carries
-         *     within a turn, persisted so the next turn has it too. Never written by a client; `ChatSend`
-         *     covers what a person may put in the log.
+         *     within a turn, persisted so the next turn has it too. A `prompt` entry is one model call's
+         *     prompt size, recorded as the call is made. Both are the job's own bookkeeping: never written
+         *     by a client, never read back into a prompt as conversation. `ChatSend` covers what a person
+         *     may put in the log.
          */
         ChatMessage: {
             /**
              * Role
              * @enum {string}
              */
-            role: "user" | "assistant" | "command";
+            role: "user" | "assistant" | "command" | "prompt";
             /** Content */
             content: string;
             /**

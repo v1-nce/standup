@@ -77,9 +77,11 @@ async def test_one_message_produces_a_deck_and_a_reply(wired, project):
         assert history[0]["role"] == "user"
         assert history[-1]["role"] == "assistant"
         assert history[-1]["content"] == "One slide on the router."
-        # Every command the turn actually ran is now on record too, not just the model's own claim.
-        assert all(m["role"] == "command" for m in history[1:-1])
-        assert history[1:-1], "a turn that wrote a deck ran no commands worth persisting?"
+        # Every command the turn actually ran is now on record too, not just the model's own claim,
+        # each alongside the prompt size of the call that asked for it.
+        assert all(m["role"] in ("command", "prompt") for m in history[1:-1])
+        assert any(m["role"] == "command" for m in history[1:-1])
+        assert any(m["role"] == "prompt" for m in history[1:-1])
 
         deck = (await client.get(f"/projects/{project_id}/deck")).json()
         assert [s["title"] for s in deck["slides"]] == ["Router"]
@@ -172,8 +174,8 @@ async def test_a_failed_turn_still_closes_the_log_instead_of_orphaning_the_messa
         assert job["state"] == "failed"
 
         history = (await client.get(f"/projects/{project.id}/chat")).json()
-        assert [m["role"] for m in history] == ["user", "assistant"]
-        assert "rate limited" in history[1]["content"]
+        assert [m["role"] for m in history] == ["user", "prompt", "assistant"]
+        assert "rate limited" in history[2]["content"]
 
 
 class Broken:
@@ -196,5 +198,5 @@ async def test_a_genuinely_unexpected_failure_still_closes_the_log(store, monkey
         assert job["state"] == "failed"
 
         history = (await client.get(f"/projects/{project.id}/chat")).json()
-        assert [m["role"] for m in history] == ["user", "assistant"]
-        assert "RuntimeError: boom" in history[1]["content"]
+        assert [m["role"] for m in history] == ["user", "prompt", "assistant"]
+        assert "RuntimeError: boom" in history[2]["content"]
