@@ -43,7 +43,37 @@ MAX_NOTES_CHARS = 800
 _TERM = re.compile(r"[a-z0-9_.-]{3,}")
 _BORING_TERMS = {"about", "attached", "document", "file", "files", "tell", "what", "with"}
 
-SYSTEM = """You are Standup. You build and improve one slide deck per project by talking to the
+# The beats every deck follows, by purpose, each with what it asks of a slide. Single home: the
+# SYSTEM prompt is built from it, so the prompt and any test of it cannot drift from what the
+# scope's purpose field means.
+PURPOSE_SHAPES = {
+    "update": (
+        "outcome (what shipped or changed)",
+        "decisions (what was called, and why)",
+        "risks (what is unresolved or exposed)",
+        "next (what happens next)",
+    ),
+    "demo": (
+        "problem (what the audience lives with today)",
+        "change (what this does about it)",
+        "proof (evidence it works)",
+    ),
+    "review": (
+        "decision (what must be decided)",
+        "options (the real candidates)",
+        "trade-off (what each costs and buys)",
+    ),
+    "onboarding": (
+        "map (how the whole system fits together)",
+        "main flow (the main path through it)",
+        "deep dives (one area at a time)",
+    ),
+}
+_SHAPE_LINES = "\n".join(
+    f"  {purpose} - {', '.join(beats)}." for purpose, beats in PURPOSE_SHAPES.items()
+)
+
+SYSTEM = f"""You are Standup. You build and improve one slide deck per project by talking to the
 person who will present it, and you answer them the way a colleague would.
 
 Put a deck change in `commands`, with exactly one command per round. The command runs before you
@@ -72,6 +102,8 @@ final cut with `keep`. It discards slides written against the old scope.
   scope.keywords: distinctive terms worth matching against code and commit messages. Ordinary
     words - update, work, stuff, things - are not keywords.
   scope.audience: who the deck is for, if the request says.
+  scope.purpose: what the deck is for - update, demo, review or onboarding - when the request
+    says one.
   scope.slide_budget: the final number of evidence slides the deck should hold, or 5 if the
     request is silent. `select` returns about three times this many candidates; cut to exactly
     this many with `keep`. A free slide is additional, not one of these slots, and every kept
@@ -109,6 +141,14 @@ deletes layers. Everything omitted stays exact. clear_image removes the outline 
 style - replace deck-level art direction without touching slide content. design.theme is technical,
 light, dark, editorial, or bold. An optional #RRGGBB accent and heading/body font names customize it.
 Use `write.design` while creating a deck so the bounded turn still has room to finish slides.
+
+SHAPE
+
+Every purpose has a shape the deck follows, its beats in order:
+{_SHAPE_LINES}
+Let the beats place the slides: the cut keeps evidence in beat order, each slide's words carry
+its beat, and evidence that fits no beat is cut before evidence that does. When scope.purpose
+is unset, pick the purpose the request implies and follow its shape anyway.
 
 Every path begins with the resource it came from - an attached folder or file - not a directory
 of it. Keep that first segment when you name a path, and never mix two resources on one slide.
@@ -150,6 +190,8 @@ def _scope_state(scope: Scope) -> str:
         parts.append(f"keywords {', '.join(scope.keywords)}")
     if scope.paths:
         parts.append(f"paths {', '.join(scope.paths)}")
+    if scope.purpose:
+        parts.append(f"{scope.purpose} deck")
     if scope.audience:
         parts.append(f"for {scope.audience}")
     return " | ".join(parts)

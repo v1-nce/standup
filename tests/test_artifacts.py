@@ -72,3 +72,13 @@ def test_slide_plan_names_the_candidate_it_came_from(selection):
 def test_a_deck_of_no_slides_is_not_a_scope():
     with pytest.raises(ValidationError):
         Scope(slide_budget=0)
+
+
+def test_a_purpose_outside_the_four_known_ones_is_rejected():
+    with pytest.raises(ValidationError):
+        Scope(slide_budget=1, purpose="vibes")
+
+
+def test_a_known_purpose_round_trips():
+    scope = Scope(slide_budget=1, purpose="review")
+    assert Scope.model_validate_json(scope.model_dump_json()).purpose == "review"
