@@ -104,6 +104,23 @@ $$c^{\star} = \arg\max_{c \in R \setminus S} \left[ \lambda \, \widehat{\mathrm{
 
 Measured on Gemini Flash-Lite. Cost and speed depend on the model you connect.
 
+## Running the tests
+
+Python package — pytest, configured in [pyproject.toml](pyproject.toml):
+
+```sh
+pip install -e ".[dev]"
+python -m pytest -q
+```
+
+UI — Vitest, configured in [ui/package.json](ui/package.json):
+
+```sh
+cd ui
+npm ci
+npm test
+```
+
 ## License
 
 [MIT](LICENSE)
