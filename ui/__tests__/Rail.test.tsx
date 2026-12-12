@@ -44,6 +44,18 @@ test("renaming hands over the trimmed name", () => {
   expect(projects.rename).toHaveBeenCalledWith("a-1", "weekly");
 });
 
+test("a whitespace-only rename is refused and the field stays open", () => {
+  const { projects } = show();
+
+  fireEvent.click(screen.getByRole("button", { name: "Rename standup" }));
+  const field = screen.getByLabelText("Rename standup");
+  fireEvent.change(field, { target: { value: "   " } });
+  fireEvent.keyDown(field, { key: "Enter" });
+
+  expect(projects.rename).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Rename standup")).toBeDefined();
+});
+
 test("escape abandons a rename", () => {
   const { projects } = show();
 
@@ -93,6 +105,17 @@ test("creating hands over the trimmed name and opens what it made", async () => 
 
   expect(projects.create).toHaveBeenCalledWith("Sprint demo");
   await waitFor(() => expect(onSelect).toHaveBeenCalledWith("c-3"));
+});
+
+test("a whitespace-only name is refused and naming stays open", () => {
+  const { projects } = show();
+
+  const field = startNaming();
+  fireEvent.change(field, { target: { value: "   " } });
+  fireEvent.keyDown(field, { key: "Enter" });
+
+  expect(projects.create).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Name the new project")).toBeDefined();
 });
 
 test("escape abandons naming", () => {

@@ -7,8 +7,10 @@ import { useInlineEdit } from "@/app/hooks/useInlineEdit";
 export function NewProject({ onCreate }: { onCreate: (name: string) => Promise<Project | null> }) {
   const [busy, setBusy] = useState(false);
   const { editing, fieldProps, open } = useInlineEdit((name) => {
+    const wanted = name.trim();
+    if (!wanted) return false; // a project needs a name; refusing keeps the field open
     setBusy(true);
-    return onCreate(name)
+    return onCreate(wanted)
       .then((made) => made !== null)
       .finally(() => setBusy(false));
   });

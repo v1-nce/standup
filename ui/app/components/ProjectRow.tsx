@@ -21,6 +21,7 @@ export function ProjectRow({
   selected: boolean;
 }) {
   const { editing, fieldProps, open } = useInlineEdit((name) => {
+    if (!name) return false; // a project needs a name; refusing keeps the field open
     if (name !== project.name) onRename(name);
   });
 
