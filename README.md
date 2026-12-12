@@ -106,17 +106,18 @@ Measured on Gemini Flash-Lite. Cost and speed depend on the model you connect.
 
 ## Tests and lint
 
-The backend and UI checks CI runs ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
+The UI and backend checks CI runs ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
 
 ```sh
-# Backend: tests and lint
-ruff check src tests
-python -m pytest -q
-
 # UI: tests and lint (run from ui/)
 cd ui
 npm run lint
 npm test
+cd ..
+
+# Backend: tests and lint
+ruff check src tests
+python -m pytest -q
 ```
 
 ## License
