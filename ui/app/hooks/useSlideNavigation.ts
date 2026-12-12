@@ -22,12 +22,14 @@ export function useSlideNavigation(count: number) {
       const target = event.target;
       if (target instanceof Element && target.closest("input, textarea")) return;
       if (document.querySelector("dialog[open]")) return;
+      if (event.key === "Home") setActive(0);
+      if (event.key === "End") setActive(Math.max(0, count - 1));
       if (event.key === "ArrowLeft") step(-1);
       if (event.key === "ArrowRight") step(1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [step]);
+  }, [count, step]);
 
   const onWheel = useCallback(
     (event: React.WheelEvent) => {
