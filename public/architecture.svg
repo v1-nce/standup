@@ -56,12 +56,12 @@
   <path class="edge both" d="M393,107 H406"/>
   <path class="edge" d="M581,107 H594"/>
 
-  <!-- AGENT -->
+  <!-- HARNESS -->
   <rect class="band" x="208" y="158" width="764" height="110" rx="8"/>
-  <text class="stage" x="220" y="178">AGENT</text>
-  <text class="note" x="960" y="178" text-anchor="end">one owner · ≤ 4 model calls per deck</text>
+  <text class="stage" x="220" y="178">HARNESS</text>
+  <text class="note" x="960" y="178" text-anchor="end">no subagents · fixed model-call budget</text>
   <rect class="dark" x="220" y="192" width="172" height="46" rx="6"/>
-  <text class="t w" x="306" y="211">Director</text><text class="s ws" x="306" y="228">plans · reads · cuts</text>
+  <text class="t w" x="306" y="211">Model</text><text class="s ws" x="306" y="228">cuts · writes</text>
   <rect class="chip" x="408" y="192" width="172" height="46" rx="6"/>
   <text class="t" x="494" y="211">keep · write</text><text class="s" x="494" y="228">exact edits only</text>
   <rect class="chip" x="596" y="192" width="172" height="46" rx="6"/>

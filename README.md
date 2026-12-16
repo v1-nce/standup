@@ -48,7 +48,7 @@ Standups, demos, reviews, handovers: most of us present every week, and the slid
 | Code explainers | DeepWiki, GitDiagram | Explain everything, equally. No sense of what's worth presenting. |
 | Copy-paste into ChatGPT | ChatGPT, Claude | Only sees what you paste, forgets it next time, and gives you text instead of a deck. |
 
-**Standup fills the gap.** Point it at your work once. It remembers everything, figures out what matters, and turns it into a presentation you can edit just by talking to it.
+**Standup fills the gap.** Most AI harnesses are built for coding. Standup is one built for presenting, and it's model-agnostic: it works with Opus, Gemini, or any OpenAI-compatible endpoint. It's small, fast and local, and it builds effective slides. Point it at your work once. It remembers everything, figures out what matters, and turns it into a presentation you can edit just by talking to it.
 
 ## How Standup works
 
@@ -75,7 +75,9 @@ The shortlist is drawn with Maximal Marginal Relevance, so eight slides don't la
 
 $$c^{\star} = \arg\max_{c \in R \setminus S} \left[ \lambda \, \widehat{\mathrm{rel}}(c) - (1-\lambda) \max_{s \in S} \mathrm{overlap}(c, s) \right]$$
 
-**Decide.** An AI director reads each shortlisted candidate's source and makes the editorial cut (`keep`). It never sees the scores, so its cut is judgment on evidence, not re-ranking. Every claim it writes is checked against the index before it's kept; ungrounded output is rejected and repaired within a fixed budget (≤ 4 model calls per new deck).
+**Decide and write.** The model reads what each shortlisted candidate actually says, makes the editorial cut, and writes the slides. It never sees the scores, so its cut is judgment on evidence, not re-ranking. There are no subagents and no open-ended loop: each message gets a small, fixed budget of model calls, enforced by code.
+
+**Check.** Every file and function a slide names is checked against the index before the slide is kept; ungrounded output is rejected and repaired within that budget. Slide rules (a title that states the point, at most five short bullets, detail in speaker notes) are the next check to land.
 
 **Self-improving.** Each deck records what was kept and cut. That trace feeds back as the `memory` signal: a visible, weighted nudge that never overrides the current request. Local, inspectable, reversible.
 
@@ -92,7 +94,8 @@ $$c^{\star} = \arg\max_{c \in R \setminus S} \left[ \lambda \, \widehat{\mathrm{
 - **Model agnostic.** Anthropic, Gemini, or any OpenAI-compatible endpoint (OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM). One key, auto-detected.
 - **Grounded.** Every slide cites evidence that exists in the index.
 - **Editable.** Selection is visible before render; output is native, editable `.pptx`.
-- **Lightweight.** No vector DB, no embeddings, no headless browser, no Docker.
+- **Lightweight.** One local process. No subagents, no vector DB, no embeddings, no headless browser, no Docker.
+- **Built for effective slides.** The aim is one point per slide, few words on the face, detail in speaker notes, and a deck shape that fits the purpose; enforcing it is in progress.
 
 ## Performance
 
@@ -102,7 +105,9 @@ $$c^{\star} = \arg\max_{c \in R \setminus S} \left[ \lambda \, \widehat{\mathrm{
 | **Cost per deck** | Under $0.01 |
 | **Memory** | Under 40 MB, freed when a project closes |
 
-Measured on Gemini Flash-Lite. Cost and speed depend on the model you connect.
+Measured on Gemini Flash-Lite with the current build. Cost and speed depend on the model you connect.
+
+**Where it's heading.** The target is 2 model calls for a new deck and 1 for an edit, never more than 3, with a new deck in under 20 seconds. Today's build uses up to 5 calls per message. The design and the remaining work are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## License
 

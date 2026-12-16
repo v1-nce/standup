@@ -43,8 +43,10 @@ reported separately, so reliability failures cannot make either efficiency numbe
 
 `TrackedClient` records each logical model call's type, latency, token delta, success, error, and
 non-sensitive response shape (command actions and whether a reply was present).
-This makes the documented one/two/four-call agent budget observable instead of inferring it from a
-turn total. Provider SDK retries remain inside a logical call; wire-attempt counts are not currently
+This makes the call budget observable per route instead of inferring it from a turn total. The
+target budget is 1 call to answer or edit, 2 for a new deck, and a hard cap of 3
+([docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md#the-turn)); the current build uses up to 5 rounds
+plus a vision review, and the baseline records that. Provider SDK retries remain inside a logical call; wire-attempt counts are not currently
 exposed by the model seam.
 
 Default pricing is accepted only for exact known model names and carries the source/date in the
@@ -133,7 +135,7 @@ items, and ideal order. Cases split by user and project, not by deck, to prevent
 recurring style leaking into both train and test.
 
 During iteration, run the proposed selector against cached current-Standup outputs on the smoke
-cases. Add a Claude Code/Codex-class baseline only for milestone comparisons, with identical source
+cases. Add the Claude Code/Codex-class baseline only for milestone comparisons, with identical source
 access and a comparable token budget; send close or conflicting editorial outcomes to blind human
 review rather than judging every output manually. Record four separate bands; never average a
 failure in a higher band away with polish in a lower one:
@@ -148,12 +150,18 @@ failure in a higher band away with polish in a lower one:
    “I would present this,” warm/cold latency, calls, tokens, cost, and peak RSS. Efficiency compares
    only systems that passed validity and grounding.
 
-This suite compares three explicit architecture arms: the current deterministic-selection baseline,
-an AI director using tools without subagents, and the same director with one bounded specialist
-wave. Record whether each specialist changed the final selection, caught unsupported evidence, or
-repaired a visible problem; unused calls are quality failures, not harmless overhead. Preference
-memory, semantic retrieval, visual inspection, model routing, and additional specialist roles ship
-only when an ablation improves held-out user outcomes at an acceptable cost delta.
+This suite compares three explicit arms: the current build (five-round command loop), the target
+harness (fixed turn: understand → shortlist → compose → optional repair), and a general-agent
+baseline with the same sources and a comparable token budget. There is no specialist or subagent
+arm: the product is a single-owner harness ([docs/RESEARCH.md](../docs/RESEARCH.md) Part J). Record
+whether the repair call was spent and whether it fixed the fault; a spent call that changes nothing
+is a quality failure, not harmless overhead. Preference memory, semantic retrieval, visual
+inspection, and model routing ship only when an ablation improves held-out user outcomes without
+breaking the per-turn call cap.
+
+**Slide rules.** Every arm also reports the slide-rule pass rate from `present/validate.py`
+(title, bullet and word limits, exact count, grounding) on its first attempt and after repair.
+Not measured yet; the rules are not built.
 
 ## Historical comparability
 
